@@ -1,5 +1,5 @@
 // اسم الذاكرة المؤقتة لتطبيق LifeMate
-const CACHE_NAME = 'lifemate-pwa-v2';
+const CACHE_NAME = 'lifemate-pwa-v3';
 
 // الملفات الأساسية التي سيتم حفظها للعمل دون إنترنت
 const ASSETS_TO_CACHE = [
@@ -38,4 +38,5 @@ self.addEventListener('fetch', (event) => {
     })
   );
 });
+
 

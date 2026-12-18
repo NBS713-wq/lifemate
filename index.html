@@ -183,7 +183,20 @@
         const SUPABASE_KEY = 'sb_publishable_1bg2Astk5sK4oh4DHRS9TQ_3woeAj8u';
         let activeSupabaseUrl = localStorage.getItem('lifemate_sb_url') || SUPABASE_URL;
         let activeSupabaseKey = localStorage.getItem('lifemate_sb_key') || SUPABASE_KEY;
-        let supabaseClient = window.supabase ? window.supabase.createClient(activeSupabaseUrl, activeSupabaseKey) : null;
+        let supabaseClient = null;
+
+        function createSupabaseClientSafe() {
+            try {
+                if (window.supabase && typeof window.supabase.createClient === 'function') {
+                    supabaseClient = window.supabase.createClient(activeSupabaseUrl, activeSupabaseKey, {
+                        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+                    });
+                }
+            } catch (e) {
+                supabaseClient = null;
+            }
+        }
+        createSupabaseClientSafe();
 
         function initSupabaseInputs() {
             const urlEl = document.getElementById('cfg-sb-url');
@@ -206,51 +219,24 @@
                 localStorage.setItem('lifemate_sb_url', urlVal);
                 localStorage.setItem('lifemate_sb_key', keyVal);
             } catch (e) {}
-            supabaseClient = window.supabase ? window.supabase.createClient(activeSupabaseUrl, activeSupabaseKey) : null;
+            createSupabaseClientSafe();
             showStoreToast('تم تحديث إعدادات Supabase وإعادة الاتصال.');
         }
 
-        let authMode = 'login';
-        let currentUser = null;
-        let currentTab = 'dashboard';
-        const state = {
-            tasks: [],
-            events: [],
-            finances: []
-        };
-
-        function openAuthModal() {
-            if (currentUser && supabaseClient) {
-                supabaseClient.auth.signOut().then(() => {
-                    currentUser = null;
-                    updateAuthUI();
-                    showStoreToast('تم تسجيل الخروج بنجاح');
+        async function checkSupabaseReachable() {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 5000);
+            try {
+                const res = await fetch(`${activeSupabaseUrl}/auth/v1/settings`, {
+                    method: 'GET',
+                    headers: { apikey: activeSupabaseKey },
+                    signal: controller.signal
                 });
-                return;
-            }
-            document.getElementById('user-auth-modal').classList.remove('hidden');
-        }
-
-        function closeAuthModal() {
-            document.getElementById('user-auth-modal').classList.add('hidden');
-        }
-
-        function switchAuthMode(mode) {
-            authMode = mode;
-            const loginTab = document.getElementById('tab-login-btn');
-            const signupTab = document.getElementById('tab-signup-btn');
-            const submitBtn = document.getElementById('auth-submit-btn');
-            const titleEl = document.getElementById('auth-modal-title');
-            if (mode === 'login') {
-                loginTab.className = 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600';
-                signupTab.className = 'flex-1 py-2 rounded-lg text-slate-500';
-                submitBtn.textContent = 'دخول';
-                titleEl.textContent = 'تسجيل الدخول إلى LifeMate';
-            } else {
-                signupTab.className = 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600';
-                loginTab.className = 'flex-1 py-2 rounded-lg text-slate-500';
-                submitBtn.textContent = 'إنشاء حساب';
-                titleEl.textContent = 'إنشاء حساب جديد في LifeMate';
+                clearTimeout(timer);
+                return res.ok || res.status === 401 || res.status === 400;
+            } catch (e) {
+                clearTimeout(timer);
+                return false;
             }
         }
 
@@ -314,12 +300,17 @@
             e.preventDefault();
             const errBox = document.getElementById('auth-error-box');
             if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
-            if (!supabaseClient) return showStoreToast('تعذر الاتصال بخادم Supabase.');
+            if (!supabaseClient) createSupabaseClientSafe();
+            if (!supabaseClient) return showStoreToast('تعذر تهيئة عميل Supabase. تأكد من تحميل المكتبة.');
             const email = document.getElementById('auth-email').value.trim();
             const password = document.getElementById('auth-password').value;
             const btn = document.getElementById('auth-submit-btn');
             btn.disabled = true;
             try {
+                const reachable = await checkSupabaseReachable();
+                if (!reachable) {
+                    throw new Error('Failed to fetch');
+                }
                 if (authMode === 'signup') {
                     const { data, error } = await supabaseClient.auth.signUp({ email, password });
                     if (error) throw error;
@@ -341,8 +332,8 @@
                     arMsg = 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
                 } else if (/Invalid API key/i.test(rawMsg)) {
                     arMsg = 'مفتاح Supabase (SUPABASE_KEY) غير صحيح. استخدم مفتاح anon public من إعدادات API في Supabase.';
-                } else if (/Failed to fetch|NetworkError|fetch/i.test(rawMsg)) {
-                    arMsg = 'تعذر الوصول إلى خادم Supabase (قد يكون محجوباً على الشبكة الحالية أو المشروع متوقف). جرّب VPN/شبكة أخرى أو تأكد من حالة المشروع في Supabase.';
+                } else if (/Failed to fetch|NetworkError|fetch|AbortError/i.test(rawMsg)) {
+                    arMsg = 'تعذر الوصول إلى خادم Supabase من هذا المتصفح/الشبكة. افتح "إعدادات اتصال Supabase" تحت زر الدخول وتأكد من رابط المشروع ومفتاح anon (eyJ...) أو جرّب شبكة أخرى.';
                 }
                 if (errBox) {
                     errBox.textContent = 'تعذر الدخول: ' + arMsg;

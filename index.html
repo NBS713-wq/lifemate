@@ -240,19 +240,24 @@
             }
         }
 
-        function updateAuthUI() {
-            const heroIntro = document.getElementById('hero-intro-block');
-            const featuresGrid = document.getElementById('features-center-grid');
-            const authBtn = document.getElementById('auth-nav-btn');
-            const label = document.getElementById('auth-nav-label');
+        function formatAuthError(err) {
+            const rawMsg = (err && (err.message || err.error_description || err.msg)) || '';
+            const status = err && (err.status || err.code) ? ` [${err.status || err.code}]` : '';
 
-            if (currentUser) {
-                // بعد تسجيل الدخول: إخفاء المقدمة وإظهار المميزات الخمس فقط في وسط الشاشة
-                if (heroIntro) heroIntro.classList.add('hidden');
-                if (featuresGrid) {
-                    featuresGrid.classList.remove('hidden');
-                    featuresGrid.classList.add('my-20');
-                }
+            if (/Email not confirmed/i.test(rawMsg)) {
+                return 'البريد الإلكتروني غير مؤكد. افتح رسالة التأكيد أو عطّل Confirm email في Supabase.' + status;
+            }
+            if (/Invalid login credentials/i.test(rawMsg)) {
+                return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' + status;
+            }
+            if (/Invalid API key|JWT|apikey/i.test(rawMsg)) {
+                return 'مفتاح Supabase غير صحيح. تأكد من مفتاح anon public في إعدادات الاتصال.' + status;
+            }
+            if (/Failed to fetch|NetworkError|fetch|AbortError|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION/i.test(rawMsg)) {
+                return `تعذر الوصول إلى ${activeSupabaseUrl} (حجب شبكة/DNS أو إيقاف المشروع). افتح إعدادات اتصال Supabase أو جرّب VPN.` + status;
+            }
+            return (rawMsg || 'تعذر إتمام العملية') + status;
+        }
                 if (authBtn && label) {
                     authBtn.classList.remove('hidden');
                     authBtn.classList.add('inline-flex');
@@ -307,10 +312,6 @@
             const btn = document.getElementById('auth-submit-btn');
             btn.disabled = true;
             try {
-                const reachable = await checkSupabaseReachable();
-                if (!reachable) {
-                    throw new Error('Failed to fetch');
-                }
                 if (authMode === 'signup') {
                     const { data, error } = await supabaseClient.auth.signUp({ email, password });
                     if (error) throw error;
@@ -324,17 +325,7 @@
                     showStoreToast(`مرحباً بك، ${email.split('@')[0]}!`);
                 }
             } catch (err) {
-                const rawMsg = err.message || '';
-                let arMsg = rawMsg || 'تأكد من البريد الإلكتروني وكلمة المرور';
-                if (/Email not confirmed/i.test(rawMsg)) {
-                    arMsg = 'البريد الإلكتروني غير مؤكد. افتح رسالة التأكيد في بريدك أو عطّل خيار Confirm email من لوحة تحكم Supabase.';
-                } else if (/Invalid login credentials/i.test(rawMsg)) {
-                    arMsg = 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
-                } else if (/Invalid API key/i.test(rawMsg)) {
-                    arMsg = 'مفتاح Supabase (SUPABASE_KEY) غير صحيح. استخدم مفتاح anon public من إعدادات API في Supabase.';
-                } else if (/Failed to fetch|NetworkError|fetch|AbortError/i.test(rawMsg)) {
-                    arMsg = 'تعذر الوصول إلى خادم Supabase من هذا المتصفح/الشبكة. افتح "إعدادات اتصال Supabase" تحت زر الدخول وتأكد من رابط المشروع ومفتاح anon (eyJ...) أو جرّب شبكة أخرى.';
-                }
+                const arMsg = formatAuthError(err);
                 if (errBox) {
                     errBox.textContent = 'تعذر الدخول: ' + arMsg;
                     errBox.classList.remove('hidden');

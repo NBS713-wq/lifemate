@@ -1,93 +1,40 @@
-let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
-        let activeSupabaseKey = safeStorage.get('lifemate_sb_key') || SUPABASE_KEY;
-        let supabaseClient = null;
-        let authMode = 'login';
-        let currentUser = null;
-        let currentTab = 'dashboard';
-        const state = {
-            tasks: [],
-            events: [],
-            finances: []
-        };
-
-        const safeStorage = {
-            get(key) {
-                try { return window.localStorage.getItem(key); } catch (e) { return null; }
-            },
-            set(key, val) {
-                try { window.localStorage.setItem(key, val); return true; } catch (e) { return false; }
-            },
-            remove(key) {
-                try { window.localStorage.removeItem(key); return true; } catch (e) { return false; }
-            }
-        };
-
-        function formatAuthError(err) {
-            const msg = String((err && err.message) || err || '');
-            if (/Invalid login credentials/i.test(msg)) return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
-            if (/Email not confirmed/i.test(msg)) return 'يرجى تأكيد البريد الإلكتروني أولاً.';
-            if (/User already registered/i.test(msg)) return 'هذا البريد مسجل مسبقاً، جرّب تسجيل الدخول.';
-            if (/Failed to fetch|NetworkError|TIMEOUT|ERR_NAME_NOT_RESOLVED/i.test(msg)) {
-                return 'تعذر الوصول إلى خادم Supabase من الشبكة الحالية.';
-            }
-            return msg || 'تعذر إتمام العملية.';
-        }
-
-        function updateAuthUI() {
-            const navBtn = document.getElementById('auth-nav-btn');
-            const navLabel = document.getElementById('auth-nav-label');
-            const intro = document.getElementById('hero-intro-block');
-            const grid = document.getElementById('features-center-grid');
-            if (currentUser) {
-                if (navBtn) { navBtn.classList.remove('hidden'); navBtn.classList.add('flex'); }
-                if (navLabel) navLabel.textContent = 'خروج';
-                if (intro) intro.classList.add('hidden');
-                if (grid) grid.classList.remove('hidden');
-            } else {
-                if (navBtn) { navBtn.classList.add('hidden'); navBtn.classList.remove('flex'); }
-                if (intro) intro.classList.remove('hidden');
-                if (grid) grid.classList.add('hidden');
-            }
-        }
-
-        function openAuthModal() {
-            if (currentUser) {
-                if (supabaseClient && supabaseClient.auth) {
-                    supabaseClient.auth.signOut().catch(() => {});
-                }
-                currentUser = null;
-                updateAuthUI();
-                showStoreToast('تم تسجيل الخروج.');
-                return;
-            }
-            const errBox = document.getElementById('auth-error-box');
-            if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
-            document.getElementById('user-auth-modal')?.classList.remove('hidden');
-        }
-
-        function closeAuthModal() {
-            document.getElementById('user-auth-modal')?.classList.add('hidden');
-        }
-
-        function switchAuthMode(mode) {
-            authMode = mode;
-            const loginBtn = document.getElementById('tab-login-btn');
-            const signupBtn = document.getElementById('tab-signup-btn');
-            const submitBtn = document.getElementById('auth-submit-btn');
-            const title = document.getElementById('auth-modal-title');
-            const isLogin = mode === 'login';
-            if (title) title.textContent = isLogin ? 'تسجيل الدخول إلى LifeMate' : 'إنشاء حساب في LifeMate';
-            if (submitBtn) submitBtn.textContent = isLogin ? 'دخول' : 'إنشاء حساب';
-            if (loginBtn) loginBtn.className = isLogin ? 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600' : 'flex-1 py-2 rounded-lg text-slate-500';
-            if (signupBtn) signupBtn.className = !isLogin ? 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600' : 'flex-1 py-2 rounded-lg text-slate-500';
-        }
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeMate – رفيق حياتك الذكي</title>
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#0e7268">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eefaf8',
+                            100: '#d5f3ee',
+                            400: '#2ab3a2',
+                            500: '#149687',
+                            600: '#0e7268',
+                            700: '#0f5b54',
+                            900: '#113c38',
+                            950: '#052220'
+                        }
                     }
                 }
             }
         };
     </script>
     <style>
-        body { font-family: 'IBM Plex Sans Arabic', 'Inter', sans-serif; }
+        body { font-family: 'IBM Plex Sans Arabic', sans-serif; }
         .glass-card { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
     </style>
 </head>
@@ -122,7 +69,6 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
 
     <section class="py-16 lg:py-24">
         <div class="max-w-5xl mx-auto px-4 sm:px-6 text-center">
-            <!-- الجزء الترحيبي (يظهر فقط قبل تسجيل الدخول) -->
             <div id="hero-intro-block">
                 <span class="inline-block px-4 py-1.5 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 text-xs font-bold mb-6">
                     Organize Your Life, One Reminder at a Time
@@ -140,7 +86,6 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                 </div>
             </div>
 
-            <!-- قائمة المميزات الخمس في وسط الشاشة (مخفية قبل الدخول، وتظهر وحدها بعد تسجيل الدخول) -->
             <div id="features-center-grid" class="hidden grid sm:grid-cols-2 lg:grid-cols-5 gap-4 text-center max-w-6xl mx-auto">
                 <button onclick="openAppWorkspace('dashboard')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition-all shadow-sm">
                     <i class="fa-solid fa-gauge-high text-2xl text-brand-600 mb-2.5"></i>
@@ -150,12 +95,12 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                 <button onclick="openAppWorkspace('tasks')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition-all shadow-sm">
                     <i class="fa-solid fa-list-check text-2xl text-emerald-600 mb-2.5"></i>
                     <h3 class="font-bold text-sm mb-1">إدارة المهام</h3>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">تصنيف الأولويات ومتابعة التنفيذ</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">عمل • شخصي • عائلي • دراسة</p>
                 </button>
                 <button onclick="openAppWorkspace('events')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition-all shadow-sm">
                     <i class="fa-solid fa-calendar-days text-2xl text-sky-600 mb-2.5"></i>
                     <h3 class="font-bold text-sm mb-1">المواعيد والتقويم</h3>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">جدولة الاجتماعات والتنبيهات</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">اجتماع • طبيب • عائلي</p>
                 </button>
                 <button onclick="openAppWorkspace('finance')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition-all shadow-sm">
                     <i class="fa-solid fa-wallet text-2xl text-amber-600 mb-2.5"></i>
@@ -206,17 +151,14 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                 <input type="password" id="auth-password" required minlength="6" placeholder="كلمة المرور (6 أحرف فأكثر)" dir="ltr" class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
                 <div id="auth-error-box" class="hidden p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold"></div>
                 <button type="submit" id="auth-submit-btn" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm">دخول</button>
-                <button type="button" id="offline-account-btn" onclick="handleLocalAccountAuth()" class="hidden w-full py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-bold text-xs">
-                    متابعة بحسابي المحلي (عند تعذر خادم Supabase)
-                </button>
             </form>
             <details class="mt-4 text-xs text-slate-500 dark:text-slate-400">
-                <summary class="cursor-pointer font-semibold hover:text-brand-600">إعدادات اتصال Supabase (في حال حجب أو تغيير المشروع)</summary>
+                <summary class="cursor-pointer font-semibold hover:text-brand-600">إعدادات اتصال Supabase</summary>
                 <div class="mt-2.5 space-y-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                     <input type="url" id="cfg-sb-url" dir="ltr" placeholder="https://xxxx.supabase.co" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-900 text-xs">
-                    <input type="text" id="cfg-sb-key" dir="ltr" placeholder="anon public key (eyJ...)" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-900 text-xs">
+                    <input type="text" id="cfg-sb-key" dir="ltr" placeholder="anon public key" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-900 text-xs">
                     <div class="flex gap-2">
-                        <button type="button" onclick="saveSupabaseConfig()" class="flex-1 py-2 rounded-lg bg-slate-800 text-white font-bold">حفظ وإعادة الاتصال</button>
+                        <button type="button" onclick="saveSupabaseConfig()" class="flex-1 py-2 rounded-lg bg-slate-800 text-white font-bold">حفظ</button>
                         <button type="button" onclick="resetSupabaseConfig()" class="px-3 py-2 rounded-lg bg-slate-200 dark:bg-slate-800 font-bold">افتراضي</button>
                     </div>
                 </div>
@@ -225,24 +167,31 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
     </div>
 
     <script>
-        const themeToggle = document.getElementById('theme-toggle');
-        if (window.matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');
-        themeToggle.addEventListener('click', () => document.documentElement.classList.toggle('dark'));
+        const safeStorage = {
+            get(key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } },
+            set(key, val) { try { window.localStorage.setItem(key, val); return true; } catch (e) { return false; } },
+            remove(key) { try { window.localStorage.removeItem(key); return true; } catch (e) { return false; } }
+        };
+
+        const SUPABASE_URL = 'https://jhclxugnhcswzxsyqecu.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_1bg2Astk5sK4oh4DHRS9TQ_3woeAj8u';
+        let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
+        let activeSupabaseKey = safeStorage.get('lifemate_sb_key') || SUPABASE_KEY;
+        let supabaseClient = null;
+        let authMode = 'login';
+        let currentUser = null;
+        let currentTab = 'dashboard';
+        const state = { tasks: [], events: [], finances: [] };
 
         function showStoreToast(msg) {
             const container = document.getElementById('toast-container');
+            if (!container) return;
             const el = document.createElement('div');
             el.className = 'pointer-events-auto bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-medium';
             el.textContent = msg;
             container.appendChild(el);
             setTimeout(() => el.remove(), 3500);
         }
-
-        const SUPABASE_URL = 'https://jhclxugnhcswzxsyqecu.supabase.co';
-        const SUPABASE_KEY = 'sb_publishable_1bg2Astk5sK4oh4DHRS9TQ_3woeAj8u';
-        let activeSupabaseUrl = localStorage.getItem('lifemate_sb_url') || SUPABASE_URL;
-        let activeSupabaseKey = localStorage.getItem('lifemate_sb_key') || SUPABASE_KEY;
-        let supabaseClient = null;
 
         function createSupabaseClientSafe() {
             try {
@@ -251,9 +200,7 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
                     });
                 }
-            } catch (e) {
-                supabaseClient = null;
-            }
+            } catch (e) { supabaseClient = null; }
         }
         createSupabaseClientSafe();
 
@@ -277,7 +224,7 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
             safeStorage.set('lifemate_sb_url', urlVal);
             safeStorage.set('lifemate_sb_key', keyVal);
             createSupabaseClientSafe();
-            showStoreToast('تم تحديث إعدادات Supabase وإعادة الاتصال.');
+            showStoreToast('تم تحديث إعدادات Supabase.');
         }
 
         function resetSupabaseConfig() {
@@ -287,7 +234,58 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
             safeStorage.remove('lifemate_sb_key');
             initSupabaseInputs();
             createSupabaseClientSafe();
-            showStoreToast('تمت استعادة إعدادات Supabase الافتراضية.');
+            showStoreToast('تمت استعادة الإعدادات الافتراضية.');
+        }
+
+        function formatAuthError(err) {
+            const msg = String((err && err.message) || err || '');
+            if (/Invalid login credentials/i.test(msg)) return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+            if (/Email not confirmed/i.test(msg)) return 'يرجى تأكيد البريد الإلكتروني أولاً.';
+            if (/User already registered/i.test(msg)) return 'هذا البريد مسجل مسبقاً، جرّب تسجيل الدخول.';
+            return msg || 'تعذر إتمام العملية.';
+        }
+
+        function updateAuthUI() {
+            const navBtn = document.getElementById('auth-nav-btn');
+            const intro = document.getElementById('hero-intro-block');
+            const grid = document.getElementById('features-center-grid');
+            if (currentUser) {
+                navBtn?.classList.remove('hidden');
+                navBtn?.classList.add('flex');
+                intro?.classList.add('hidden');
+                grid?.classList.remove('hidden');
+            } else {
+                navBtn?.classList.add('hidden');
+                navBtn?.classList.remove('flex');
+                intro?.classList.remove('hidden');
+                grid?.classList.add('hidden');
+            }
+        }
+
+        function openAuthModal() {
+            if (currentUser) {
+                supabaseClient?.auth?.signOut().catch(() => {});
+                currentUser = null;
+                updateAuthUI();
+                showStoreToast('تم تسجيل الخروج.');
+                return;
+            }
+            const errBox = document.getElementById('auth-error-box');
+            if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+            document.getElementById('user-auth-modal')?.classList.remove('hidden');
+        }
+
+        function closeAuthModal() {
+            document.getElementById('user-auth-modal')?.classList.add('hidden');
+        }
+
+        function switchAuthMode(mode) {
+            authMode = mode;
+            const isLogin = mode === 'login';
+            document.getElementById('auth-modal-title').textContent = isLogin ? 'تسجيل الدخول إلى LifeMate' : 'إنشاء حساب في LifeMate';
+            document.getElementById('auth-submit-btn').textContent = isLogin ? 'دخول' : 'إنشاء حساب';
+            document.getElementById('tab-login-btn').className = isLogin ? 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600' : 'flex-1 py-2 rounded-lg text-slate-500';
+            document.getElementById('tab-signup-btn').className = !isLogin ? 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600' : 'flex-1 py-2 rounded-lg text-slate-500';
         }
 
         async function hashCredentials(email, password) {
@@ -298,7 +296,6 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                     return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
                 }
             } catch (e) {}
-            // بديل آمن لمتصفحات الجوال التي تقيّد WebCrypto
             let h = 2166136261;
             for (let i = 0; i < raw.length; i++) {
                 h ^= raw.charCodeAt(i);
@@ -307,109 +304,50 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
             return 'fnv_' + (h >>> 0).toString(16);
         }
 
-        function safeAccountKey(email) {
-            const clean = email.toLowerCase().trim();
-            return 'lifemate_local_acct_' + encodeURIComponent(clean);
-        }
-
         async function handleLocalAccountAuth() {
             const email = (document.getElementById('auth-email')?.value || '').trim().toLowerCase();
             const password = document.getElementById('auth-password')?.value || '';
             const errBox = document.getElementById('auth-error-box');
-            if (!email || password.length < 6) {
-                showStoreToast('أدخل البريد الإلكتروني وكلمة مرور (6 أحرف فأكثر).');
-                return;
-            }
-            try {
-                const credKey = safeAccountKey(email);
-                const hash = await hashCredentials(email, password);
-                const savedHash = safeStorage.get(credKey);
+            const credKey = 'lifemate_local_acct_' + encodeURIComponent(email);
+            const hash = await hashCredentials(email, password);
+            const savedHash = safeStorage.get(credKey);
 
-                if (authMode === 'signup') {
-                    safeStorage.set(credKey, hash);
-                    currentUser = { email, mode: 'local' };
-                    updateAuthUI();
-                    closeAuthModal();
-                    showStoreToast('تم إنشاء حسابك المحلي بنجاح (وضع احتياطي).');
-                    return;
-                }
-
-                if (!savedHash) {
-                    safeStorage.set(credKey, hash);
-                    currentUser = { email, mode: 'local' };
-                    updateAuthUI();
-                    closeAuthModal();
-                    showStoreToast('تم تسجيل حسابك محلياً لعدم توفر خادم Supabase.');
-                    return;
-                }
-
-                if (savedHash !== hash) {
-                    if (errBox) {
-                        errBox.textContent = 'كلمة المرور غير مطابقة لحسابك المحفوظ على هذا الجهاز.';
-                        errBox.classList.remove('hidden');
-                    }
-                    return;
-                }
-
-                currentUser = { email, mode: 'local' };
-                updateAuthUI();
-                closeAuthModal();
-                showStoreToast(`مرحباً بك، ${email.split('@')[0]}!`);
-            } catch (err) {
+            if (savedHash && savedHash !== hash && authMode === 'login') {
                 if (errBox) {
-                    errBox.textContent = 'تعذر حفظ الجلسة على متصفح الجوال (تأكد من إيقاف التصفح الخاص/المقيد).';
+                    errBox.textContent = 'كلمة المرور غير مطابقة لحسابك المحفوظ على هذا الجهاز.';
                     errBox.classList.remove('hidden');
                 }
+                return;
             }
+            safeStorage.set(credKey, hash);
+            currentUser = { email, mode: 'local' };
+            updateAuthUI();
+            closeAuthModal();
+            showStoreToast(`مرحباً بك، ${email.split('@')[0]}!`);
         }
 
-        function runAiCommand(text) {
-            const q = String(text || '').trim();
-            if (!q) return;
-            const log = document.getElementById('ai-result-log');
-            const today = new Date().toISOString().split('T')[0];
-
-            if (/فاتورة|دفع|قسط|مبلغ/.test(q)) {
-                const numMatch = q.match(/(\d+(\.\d+)?)/);
-                const amount = numMatch ? Number(numMatch[1]) : 100;
-                state.finances.unshift({ id: Date.now(), title: q, amount, type: 'bill', date: today });
-                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200">✓ تمت إضافة التزام مالي (${amount}) في قسم المالية.</div>` + log.innerHTML;
-                showStoreToast('أضاف المساعد الذكي العملية إلى المالية');
-            } else if (/اجتماع|موعد|مقابلة|طبيب|مستشفى|دكتور/.test(q)) {
-                const evType = /طبيب|مستشفى|دكتور|عيادة/.test(q) ? 'طبيب' : (/عائلي|عائلة/.test(q) ? 'عائلي' : 'اجتماع');
-                state.events.unshift({ id: Date.now(), title: q, type: evType, date: today, time: '12:00', location: '' });
-                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-200">✓ تمت جدولة موعد (${evType}) في قسم المواعيد.</div>` + log.innerHTML;
-                showStoreToast('أضاف المساعد الذكي الموعد إلى التقويم');
-            } else {
-                const taskCat = /عائلة|عائلي|والدي|والدتي/.test(q) ? 'عائلي' : (/عمل|شغل|تقرير|مشروع/.test(q) ? 'عمل' : 'شخصي');
-                state.tasks.unshift({ id: Date.now(), title: q, category: taskCat, priority: 'متوسطة', date: today, done: false });
-                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200">✓ تمت إضافة مهمة (${taskCat}) في قسم المهام.</div>` + log.innerHTML;
-                showStoreToast('أضاف المساعد الذكي المهمة بنجاح');
-            }
-        }
         async function handleSupabaseAuth(e) {
             e.preventDefault();
             const errBox = document.getElementById('auth-error-box');
             if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
             if (!supabaseClient) createSupabaseClientSafe();
+
             const email = document.getElementById('auth-email').value.trim();
             const password = document.getElementById('auth-password').value;
             const btn = document.getElementById('auth-submit-btn');
             btn.disabled = true;
 
-            const withTimeout = (promise, ms = 7000) => Promise.race([
+            const withTimeout = (promise, ms = 6000) => Promise.race([
                 promise,
-                new Promise((_, reject) => setTimeout(() => reject({ message: 'Failed to fetch (timeout)', status: 'TIMEOUT' }), ms))
+                new Promise((_, reject) => setTimeout(() => reject({ message: 'Failed to fetch', status: 'TIMEOUT' }), ms))
             ]);
 
             try {
-                if (!supabaseClient) {
-                    throw { message: 'Failed to fetch', status: 'CLIENT' };
-                }
+                if (!supabaseClient) throw { message: 'Failed to fetch', status: 'CLIENT' };
                 if (authMode === 'signup') {
                     const { data, error } = await withTimeout(supabaseClient.auth.signUp({ email, password }));
                     if (error) throw error;
-                    showStoreToast('تم إنشاء الحساب! تحقق من بريدك الإلكتروني لتأكيده ثم سجّل دخولك.');
+                    showStoreToast('تم إنشاء الحساب! تحقق من بريدك أو سجّل دخولك.');
                     if (data.user && data.session) {
                         currentUser = data.user;
                         updateAuthUI();
@@ -426,31 +364,41 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                     showStoreToast(`مرحباً بك، ${email.split('@')[0]}!`);
                 }
             } catch (err) {
-                const arMsg = formatAuthError(err);
-                const isNetworkIssue = /Failed to fetch|NetworkError|fetch|AbortError|TIMEOUT|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION/i.test(
-                    (err && err.message) || ''
-                );
-
-                // إذا كانت المشكلة في بيانات الدخول الصحيحة من Supabase (400/401) نظهر الخطأ بوضوح
+                const isNetworkIssue = /Failed to fetch|NetworkError|fetch|AbortError|TIMEOUT|ERR_NAME_NOT_RESOLVED/i.test((err && err.message) || '');
                 if (!isNetworkIssue && err && (err.status === 400 || err.status === 401)) {
+                    const arMsg = formatAuthError(err);
                     if (errBox) {
                         errBox.textContent = 'تعذر الدخول: ' + arMsg;
                         errBox.classList.remove('hidden');
                     }
-                    showStoreToast('خطأ: ' + arMsg);
                     return;
                 }
-
-                // حل جذري عند تعذر الوصول لخادم Supabase: إتمام الدخول بحسابك المحلي المشفّر مباشرة
                 await handleLocalAccountAuth();
             } finally {
                 btn.disabled = false;
             }
         }
-        if (supabaseClient) {
-            supabaseClient.auth.getSession().then(({ data }) => {
-                if (data?.session?.user) { currentUser = data.session.user; updateAuthUI(); }
-            });
+
+        function runAiCommand(text) {
+            const q = String(text || '').trim();
+            if (!q) return;
+            const log = document.getElementById('ai-result-log');
+            const today = new Date().toISOString().split('T')[0];
+
+            if (/فاتورة|دفع|قسط|مبلغ/.test(q)) {
+                const numMatch = q.match(/(\d+(\.\d+)?)/);
+                const amount = numMatch ? Number(numMatch[1]) : 100;
+                state.finances.unshift({ id: Date.now(), title: q, amount, type: 'bill', date: today });
+                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200">✓ تمت إضافة التزام مالي (${amount}) في قسم المالية.</div>` + log.innerHTML;
+            } else if (/اجتماع|موعد|مقابلة|طبيب|مستشفى|دكتور/.test(q)) {
+                const evType = /طبيب|مستشفى|دكتور|عيادة/.test(q) ? 'طبيب' : (/عائلي|عائلة/.test(q) ? 'عائلي' : 'اجتماع');
+                state.events.unshift({ id: Date.now(), title: q, type: evType, date: today, time: '12:00', location: '' });
+                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-200">✓ تمت جدولة موعد (${evType}) في قسم المواعيد.</div>` + log.innerHTML;
+            } else {
+                const taskCat = /عائلة|عائلي|والدي|والدتي/.test(q) ? 'عائلي' : (/عمل|شغل|تقرير|مشروع/.test(q) ? 'عمل' : 'شخصي');
+                state.tasks.unshift({ id: Date.now(), title: q, category: taskCat, priority: 'متوسطة', date: today, done: false });
+                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200">✓ تمت إضافة مهمة (${taskCat}) في قسم المهام.</div>` + log.innerHTML;
+            }
         }
 
         function openAppWorkspace(tab = 'dashboard') {
@@ -458,6 +406,7 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
             switchTab(tab);
         }
         function closeAppWorkspace() { document.getElementById('app-workspace-modal').classList.add('hidden'); }
+
         function switchTab(tab) {
             currentTab = tab;
             document.querySelectorAll('.ws-btn').forEach(b => {
@@ -489,15 +438,10 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                     <form onsubmit="event.preventDefault();state.tasks.unshift({id:Date.now(),title:this.t.value,category:this.c.value,priority:this.p.value,date:this.d.value,done:false});this.reset();switchTab('tasks')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                         <input name="t" required placeholder="عنوان المهمة..." class="sm:col-span-5 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
                         <select name="c" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
-                            <option value="عمل">عمل</option>
-                            <option value="شخصي">شخصي</option>
-                            <option value="عائلي">عائلي</option>
-                            <option value="دراسة">دراسة</option>
+                            <option value="عمل">عمل</option><option value="شخصي">شخصي</option><option value="عائلي">عائلي</option><option value="دراسة">دراسة</option>
                         </select>
                         <select name="p" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
-                            <option value="عالية">عالية</option>
-                            <option value="متوسطة" selected>متوسطة</option>
-                            <option value="منخفضة">منخفضة</option>
+                            <option value="عالية">عالية</option><option value="متوسطة" selected>متوسطة</option><option value="منخفضة">منخفضة</option>
                         </select>
                         <input type="date" name="d" value="${today}" class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
                         <button class="sm:col-span-12 bg-brand-600 hover:bg-brand-700 text-white py-2.5 rounded-xl font-bold text-sm">إضافة المهمة</button>
@@ -509,7 +453,7 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                                     <input type="checkbox" ${t.done ? 'checked' : ''} onchange="const item=state.tasks.find(x=>x.id===${t.id});if(item)item.done=!item.done;switchTab('tasks')" class="w-4 h-4 accent-brand-600">
                                     <div>
                                         <span class="font-bold text-sm block ${t.done ? 'line-through opacity-50' : ''}">${t.title}</span>
-                                        <span class="text-xs text-slate-500">${t.category || 'شخصي'} • أولوية: ${t.priority || 'متوسطة'} • ${t.date || today}</span>
+                                        <span class="text-xs text-slate-500">${t.category} • أولوية: ${t.priority} • ${t.date}</span>
                                     </div>
                                 </label>
                                 <button onclick="state.tasks=state.tasks.filter(x=>x.id!==${t.id});switchTab('tasks')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
@@ -521,10 +465,7 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                     <form onsubmit="event.preventDefault();state.events.unshift({id:Date.now(),title:this.e.value,type:this.ty.value,date:this.d.value,time:this.tm.value,location:this.loc.value});this.reset();switchTab('events')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                         <input name="e" required placeholder="اسم الموعد..." class="sm:col-span-4 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
                         <select name="ty" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
-                            <option value="اجتماع">اجتماع</option>
-                            <option value="طبيب">طبيب</option>
-                            <option value="عائلي">عائلي</option>
-                            <option value="أخرى">أخرى</option>
+                            <option value="اجتماع">اجتماع</option><option value="طبيب">طبيب</option><option value="عائلي">عائلي</option><option value="أخرى">أخرى</option>
                         </select>
                         <input type="date" name="d" value="${today}" required class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
                         <input type="time" name="tm" value="12:00" required class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
@@ -535,9 +476,9 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                         ${state.events.map(e => `
                             <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                                 <div>
-                                    <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-600 mb-1">${e.type || 'اجتماع'}</span>
+                                    <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-600 mb-1">${e.type}</span>
                                     <span class="font-bold text-sm block">${e.title}</span>
-                                    <span class="text-xs text-slate-500">${e.date} • ${e.time || '12:00'}${e.location ? ' • ' + e.location : ''}</span>
+                                    <span class="text-xs text-slate-500">${e.date} • ${e.time}${e.location ? ' • ' + e.location : ''}</span>
                                 </div>
                                 <button onclick="state.events=state.events.filter(x=>x.id!==${e.id});switchTab('events')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
                             </div>
@@ -550,19 +491,12 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                             <i class="fa-solid fa-wand-magic-sparkles"></i>
                             <span>المساعد الذكي AI — أضف باللغة الطبيعية</span>
                         </div>
-                        <p class="text-xs sm:text-sm text-slate-300">اكتب أمرك ليقوم المساعد بتصنيفه وإضافته مباشرة إلى المهام أو المواعيد أو المالية:</p>
-                        <div class="flex flex-wrap gap-2">
-                            <button type="button" onclick="runAiCommand('ذكرني غداً بالاتصال بوالدي')" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-2 rounded-xl transition-colors">"ذكرني غداً بالاتصال بوالدي"</button>
-                            <button type="button" onclick="runAiCommand('لدي موعد طبيب يوم الثلاثاء الساعة 4 مساءً')" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-2 rounded-xl transition-colors">"لدي موعد طبيب يوم الثلاثاء الساعة 4 مساءً"</button>
-                            <button type="button" onclick="runAiCommand('دفع فاتورة الإنترنت بقيمة 250')" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-2 rounded-xl transition-colors">"دفع فاتورة الإنترنت بقيمة 250"</button>
-                        </div>
-                        <form onsubmit="event.preventDefault();runAiCommand(this.q.value);this.reset();" class="flex gap-2 pt-2">
-                            <input type="text" name="q" required placeholder="اكتب أمرك هنا..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-brand-400">
-                            <button type="submit" class="bg-brand-500 hover:bg-brand-400 text-slate-950 font-bold px-6 py-3 rounded-xl text-sm transition-colors">تنفيذ</button>
+                        <form onsubmit="event.preventDefault();runAiCommand(this.q.value);this.reset();" class="flex gap-2">
+                            <input type="text" name="q" required placeholder="مثال: موعد طبيب غداً الساعة 4 عصراً..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white">
+                            <button type="submit" class="bg-brand-500 hover:bg-brand-400 text-slate-950 font-bold px-6 py-3 rounded-xl text-sm">تنفيذ</button>
                         </form>
                         <div id="ai-result-log" class="space-y-2 pt-2 text-xs"></div>
-                    </div>
-                `;
+                    </div>`;
             } else {
                 const income = state.finances.filter(f => f.type === 'income').reduce((a, b) => a + Number(b.amount || 0), 0);
                 const expenses = state.finances.filter(f => f.type !== 'income').reduce((a, b) => a + Number(b.amount || 0), 0);
@@ -573,11 +507,9 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                         <div class="p-3 rounded-xl bg-slate-100 dark:bg-slate-800"><span class="text-xs block">الرصيد</span><strong>${income - expenses}</strong></div>
                     </div>
                     <form onsubmit="event.preventDefault();state.finances.unshift({id:Date.now(),title:this.n.value,type:this.ty.value,amount:Number(this.a.value),date:'${today}'});this.reset();switchTab('finance')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                        <input name="n" required placeholder="البيان (راتب، فاتورة كهرباء...)..." class="sm:col-span-5 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <input name="n" required placeholder="البيان..." class="sm:col-span-5 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
                         <select name="ty" class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
-                            <option value="expense">مصروف</option>
-                            <option value="bill">فاتورة مستحقة</option>
-                            <option value="income">دخل</option>
+                            <option value="expense">مصروف</option><option value="bill">فاتورة مستحقة</option><option value="income">دخل</option>
                         </select>
                         <input type="number" name="a" required min="1" placeholder="المبلغ" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
                         <button class="sm:col-span-2 bg-amber-600 hover:bg-amber-700 text-white py-2.5 rounded-xl font-bold text-sm">تسجيل</button>
@@ -587,16 +519,23 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
                             <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center">
                                 <div>
                                     <span class="font-bold text-sm block">${f.title}</span>
-                                    <span class="text-xs text-slate-500">${f.type === 'income' ? 'دخل' : (f.type === 'bill' ? 'فاتورة مستحقة' : 'مصروف')} • ${f.date || today}</span>
+                                    <span class="text-xs text-slate-500">${f.type === 'income' ? 'دخل' : (f.type === 'bill' ? 'فاتورة مستحقة' : 'مصروف')} • ${f.date}</span>
                                 </div>
-                                <div class="flex items-center gap-3">
-                                    <strong class="${f.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${f.type === 'income' ? '+' : '-'}${f.amount}</strong>
-                                    <button onclick="state.finances=state.finances.filter(x=>x.id!==${f.id});switchTab('finance')" class="text-rose-500 text-xs font-bold">حذف</button>
-                                </div>
+                                <strong class="${f.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${f.type === 'income' ? '+' : '-'}${f.amount}</strong>
                             </div>
                         `).join('')}
                     </div>`;
             }
+        }
+
+        const themeToggle = document.getElementById('theme-toggle');
+        if (window.matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');
+        themeToggle?.addEventListener('click', () => document.documentElement.classList.toggle('dark'));
+
+        if (supabaseClient) {
+            supabaseClient.auth.getSession().then(({ data }) => {
+                if (data?.session?.user) { currentUser = data.session.user; updateAuthUI(); }
+            });
         }
 
         if ('serviceWorker' in navigator) {
@@ -605,4 +544,3 @@ let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
     </script>
 </body>
 </html>
-  

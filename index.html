@@ -258,10 +258,82 @@
             }
             return (rawMsg || 'تعذر إتمام العملية') + status;
         }
+
+        // تعريف حالة التطبيق والمستخدم والواجهة
+        let currentUser = null;
+        let authMode = 'login';
+        let currentTab = 'dashboard';
+        const state = {
+            tasks: [],
+            events: [],
+            finances: []
+        };
+
+        function openAuthModal() {
+            const modal = document.getElementById('user-auth-modal');
+            const errBox = document.getElementById('auth-error-box');
+            if (errBox) {
+                errBox.classList.add('hidden');
+                errBox.textContent = '';
+            }
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeAuthModal() {
+            const modal = document.getElementById('user-auth-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function switchAuthMode(mode) {
+            authMode = mode;
+            const titleEl = document.getElementById('auth-modal-title');
+            const submitBtn = document.getElementById('auth-submit-btn');
+            const loginBtn = document.getElementById('tab-login-btn');
+            const signupBtn = document.getElementById('tab-signup-btn');
+            const errBox = document.getElementById('auth-error-box');
+
+            if (errBox) {
+                errBox.classList.add('hidden');
+                errBox.textContent = '';
+            }
+
+            if (mode === 'signup') {
+                if (titleEl) titleEl.textContent = 'إنشاء حساب جديد في LifeMate';
+                if (submitBtn) submitBtn.textContent = 'إنشاء حساب';
+                if (loginBtn) loginBtn.className = 'flex-1 py-2 rounded-lg text-slate-500';
+                if (signupBtn) signupBtn.className = 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600';
+            } else {
+                if (titleEl) titleEl.textContent = 'تسجيل الدخول إلى LifeMate';
+                if (submitBtn) submitBtn.textContent = 'دخول';
+                if (loginBtn) loginBtn.className = 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600';
+                if (signupBtn) signupBtn.className = 'flex-1 py-2 rounded-lg text-slate-500';
+            }
+        }
+
+        function updateAuthUI() {
+            const heroIntro = document.getElementById('hero-intro-block');
+            const featuresGrid = document.getElementById('features-center-grid');
+            const authBtn = document.getElementById('auth-nav-btn');
+            const label = document.getElementById('auth-nav-label');
+
+            if (currentUser) {
+                if (heroIntro) heroIntro.classList.add('hidden');
+                if (featuresGrid) {
+                    featuresGrid.classList.remove('hidden');
+                    featuresGrid.classList.add('my-20');
+                }
                 if (authBtn && label) {
                     authBtn.classList.remove('hidden');
                     authBtn.classList.add('inline-flex');
                     label.textContent = `خروج (${currentUser.email ? currentUser.email.split('@')[0] : 'حسابي'})`;
+                    authBtn.onclick = async () => {
+                        try {
+                            if (supabaseClient) await supabaseClient.auth.signOut();
+                        } catch (e) {}
+                        currentUser = null;
+                        updateAuthUI();
+                        showStoreToast('تم تسجيل الخروج بنجاح');
+                    };
                 }
             } else {
                 // قبل تسجيل الدخول: إظهار المقدمة وزر ابدأ الآن فقط وإخفاء المميزات الخمس
@@ -312,6 +384,13 @@
             const btn = document.getElementById('auth-submit-btn');
             btn.disabled = true;
             try {
+                const reachable = await checkSupabaseReachable();
+                if (!reachable) {
+                    throw {
+                        message: `تعذر الوصول إلى ${activeSupabaseUrl} (حجب شبكة/DNS أو إيقاف المشروع). افتح إعدادات اتصال Supabase أو جرّب VPN.`,
+                        status: 'NET'
+                    };
+                }
                 if (authMode === 'signup') {
                     const { data, error } = await supabaseClient.auth.signUp({ email, password });
                     if (error) throw error;

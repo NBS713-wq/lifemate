@@ -57,11 +57,7 @@
             <div class="flex items-center gap-2">
                 <button id="auth-nav-btn" onclick="openAuthModal()" class="hidden items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition-all">
                     <i class="fa-solid fa-user"></i>
-                    <span id="auth-nav-label">دخول</span>
-                </button>
-                <button onclick="openAppWorkspace('dashboard')" class="inline-flex items-center gap-2 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition-all">
-                    <i class="fa-solid fa-layer-group text-brand-400"></i>
-                    <span class="hidden sm:inline">التطبيق التفاعلي</span>
+                    <span id="auth-nav-label">خروج</span>
                 </button>
                 <button id="theme-toggle" class="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-center">
                     <i class="fa-solid fa-moon dark:hidden"></i>
@@ -84,12 +80,9 @@
                 <p class="text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto mb-10">
                     منصة متكاملة تجمع مواعيدك، مهامك، التزاماتك العائلية، وميزانيتك المالية في مكان واحد مع مزامنة سحابية عبر Supabase ودعم التثبيت كتطبيق PWA.
                 </p>
-                <div class="flex flex-wrap items-center justify-center gap-4 mb-14">
-                    <button onclick="openAppWorkspace('dashboard')" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-7 py-4 rounded-2xl shadow-lg shadow-brand-600/25 transition-all">
-                        <i class="fa-solid fa-rocket me-2"></i> ابدأ الآن وافتح التطبيق
-                    </button>
-                    <button onclick="openAuthModal()" class="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-bold px-7 py-4 rounded-2xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">
-                        تسجيل الدخول / إنشاء حساب
+                <div class="flex items-center justify-center mb-14">
+                    <button onclick="openAuthModal()" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-8 py-4 rounded-2xl shadow-lg shadow-brand-600/25 transition-all text-base">
+                        <i class="fa-solid fa-rocket me-2"></i> ابدأ الآن وسجّل دخولك
                     </button>
                 </div>
             </div>
@@ -172,6 +165,59 @@
             const container = document.getElementById('toast-container');
             const el = document.createElement('div');
             el.className = 'pointer-events-auto bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-medium';
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 3500);
+        }
+
+        const SUPABASE_URL = 'https://jhclxugnhcswzxsyqecu.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_1bg2Astk5sK4oh4DHRS9TQ_3woeAj8u';
+        const supabaseClient = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+        let authMode = 'login';
+        let currentUser = null;
+        let currentTab = 'dashboard';
+        const state = {
+            tasks: [],
+            events: [],
+            finances: []
+        };
+
+        function openAuthModal() {
+            if (currentUser && supabaseClient) {
+                supabaseClient.auth.signOut().then(() => {
+                    currentUser = null;
+                    updateAuthUI();
+                    showStoreToast('تم تسجيل الخروج بنجاح');
+                });
+                return;
+            }
+            document.getElementById('user-auth-modal').classList.remove('hidden');
+        }
+
+        function closeAuthModal() {
+            document.getElementById('user-auth-modal').classList.add('hidden');
+        }
+
+        function switchAuthMode(mode) {
+            authMode = mode;
+            const loginTab = document.getElementById('tab-login-btn');
+            const signupTab = document.getElementById('tab-signup-btn');
+            const submitBtn = document.getElementById('auth-submit-btn');
+            const titleEl = document.getElementById('auth-modal-title');
+            if (mode === 'login') {
+                loginTab.className = 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600';
+                signupTab.className = 'flex-1 py-2 rounded-lg text-slate-500';
+                submitBtn.textContent = 'دخول';
+                titleEl.textContent = 'تسجيل الدخول إلى LifeMate';
+            } else {
+                signupTab.className = 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600';
+                loginTab.className = 'flex-1 py-2 rounded-lg text-slate-500';
+                submitBtn.textContent = 'إنشاء حساب';
+                titleEl.textContent = 'إنشاء حساب جديد في LifeMate';
+            }
+        }
+
         function updateAuthUI() {
             const heroIntro = document.getElementById('hero-intro-block');
             const featuresGrid = document.getElementById('features-center-grid');
@@ -290,9 +336,6 @@
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(() => {}));
         }
-    </script>
-</body>
-</html>
     </script>
 </body>
 </html>

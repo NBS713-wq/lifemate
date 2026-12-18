@@ -168,6 +168,7 @@
         const SUPABASE_URL = 'https://jhclxugnhcswzxsyqecu.supabase.co';
         const SUPABASE_KEY = '';
 
+        // التحقق الصارم من البريد الإلكتروني ومنع النطاقات الوهمية/المؤقتة
         const BLOCKED_EMAIL_DOMAINS = new Set([
             'test.com', 'example.com', 'fake.com', 'email.com', 'invalid.com',
             'mailinator.com', 'tempmail.com', '10minutemail.com', 'guerrillamail.com',
@@ -176,7 +177,9 @@
 
         function validateEmailStrict(rawEmail) {
             const email = String(rawEmail || '').trim().toLowerCase();
-            if (!email) return { valid: false, message: 'يرجى إدخال البريد الإلكتروني.' };
+            if (!email) {
+                return { valid: false, message: 'يرجى إدخال البريد الإلكتروني.' };
+            }
             if (/\s/.test(email) || email.includes('..')) {
                 return { valid: false, message: 'صيغة البريد الإلكتروني غير صحيحة.' };
             }
@@ -227,12 +230,6 @@
         const state = { tasks: [], events: [], finances: [] };
         const notifiedEvents = new Set();
         let audioUnlocked = false;
-
-        function escapeHtml(str) {
-            return String(str || '').replace(/[&<>"']/g, m => ({
-                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-            }[m]));
-        }
 
         function showStoreToast(message) {
             const container = document.getElementById('toast-container');
@@ -465,12 +462,13 @@
         }
 
         function handleLocalFallbackFromForm() {
-            const rawEmail = (document.getElementById('auth-email')?.value || '').trim();
-            if (!rawEmail) {
-                setAuthError('أدخل بريدك الإلكتروني الحقيقي أولاً للمتابعة بالبديل المحلي.');
+            const rawEmail = document.getElementById('auth-email')?.value || '';
+            const check = validateEmailStrict(rawEmail);
+            if (!check.valid) {
+                setAuthError(check.message);
                 return;
             }
-            completeLocalLogin(rawEmail);
+            completeLocalLogin(check.email);
         }
 
         async function handleAuthSubmit(event) {
@@ -485,7 +483,7 @@
                 return;
             }
             if (password.length < 6) {
-                setAuthError('كلمة المرور يجب أن تكون 6 أحرف فأكثر.');
+                setAuthError('أدخل كلمة مرور من 6 أحرف فأكثر.');
                 return;
             }
 
@@ -565,8 +563,8 @@
                                 <label class="flex items-center gap-3 cursor-pointer flex-1">
                                     <input type="checkbox" ${t.done ? 'checked' : ''} onchange="const item=state.tasks.find(x=>x.id===${t.id});if(item){item.done=!item.done;saveState();}switchTab('tasks')" class="w-4 h-4 accent-brand-600">
                                     <div>
-                                        <span class="font-bold text-sm block ${t.done ? 'line-through opacity-50' : ''}">${escapeHtml(t.title)}</span>
-                                        <span class="text-xs text-slate-500">${escapeHtml(t.category)} • أولوية: ${escapeHtml(t.priority)} • ${escapeHtml(t.date)}</span>
+                                        <span class="font-bold text-sm block ${t.done ? 'line-through opacity-50' : ''}">${t.title}</span>
+                                        <span class="text-xs text-slate-500">${t.category} • أولوية: ${t.priority} • ${t.date}</span>
                                     </div>
                                 </label>
                                 <button onclick="state.tasks=state.tasks.filter(x=>x.id!==${t.id});saveState();switchTab('tasks')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
@@ -597,8 +595,8 @@
                         ${state.events.map(e => `
                             <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                                 <div>
-                                    <span class="font-bold text-sm block">${escapeHtml(e.title)}</span>
-                                    <span class="text-xs text-slate-500">${escapeHtml(e.type)} • ${escapeHtml(e.date)} • ${escapeHtml(e.time)}${e.location ? ' • ' + escapeHtml(e.location) : ''}</span>
+                                    <span class="font-bold text-sm block">${e.title}</span>
+                                    <span class="text-xs text-slate-500">${e.type} • ${e.date} • ${e.time}${e.location ? ' • ' + e.location : ''}</span>
                                 </div>
                                 <button onclick="state.events=state.events.filter(x=>x.id!==${e.id});saveState();switchTab('events')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
                             </div>
@@ -619,8 +617,8 @@
                         ${state.finances.map(f => `
                             <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                                 <div>
-                                    <span class="font-bold text-sm block">${escapeHtml(f.title)}</span>
-                                    <span class="text-xs text-slate-500">${f.type === 'income' ? 'دخل' : 'مصروف'} • ${escapeHtml(f.date)}</span>
+                                    <span class="font-bold text-sm block">${f.title}</span>
+                                    <span class="text-xs text-slate-500">${f.type === 'income' ? 'دخل' : 'مصروف'} • ${f.date}</span>
                                 </div>
                                 <div class="flex items-center gap-3">
                                     <strong class="text-sm ${f.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${f.type === 'income' ? '+' : '-'}${Number(f.amount || 0)}</strong>

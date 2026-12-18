@@ -55,7 +55,7 @@
             </a>
 
             <div class="flex items-center gap-2">
-                <button id="auth-nav-btn" onclick="openAuthModal()" class="inline-flex items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition-all">
+                <button id="auth-nav-btn" onclick="openAuthModal()" class="hidden items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition-all">
                     <i class="fa-solid fa-user"></i>
                     <span id="auth-nav-label">دخول</span>
                 </button>
@@ -73,21 +73,53 @@
 
     <section class="py-16 lg:py-24">
         <div class="max-w-5xl mx-auto px-4 sm:px-6 text-center">
-            <span class="inline-block px-4 py-1.5 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 text-xs font-bold mb-6">
-                Organize Your Life, One Reminder at a Time
-            </span>
-            <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold leading-tight mb-6">
-                نظّم حياتك اليومية بذكاء، ولا تفوّت أي موعد أو التزام.
-            </h1>
-            <p class="text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto mb-10">
-                منصة متكاملة تجمع مواعيدك، مهامك، التزاماتك العائلية، وميزانيتك المالية في مكان واحد مع مزامنة سحابية عبر Supabase ودعم التثبيت كتطبيق PWA.
-            </p>
-            <div class="flex flex-wrap items-center justify-center gap-4">
-                <button onclick="openAppWorkspace('dashboard')" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-7 py-4 rounded-2xl shadow-lg shadow-brand-600/25 transition-all">
-                    <i class="fa-solid fa-rocket me-2"></i> ابدأ الآن وافتح التطبيق
+            <!-- الجزء الترحيبي (يظهر فقط قبل تسجيل الدخول) -->
+            <div id="hero-intro-block">
+                <span class="inline-block px-4 py-1.5 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 text-xs font-bold mb-6">
+                    Organize Your Life, One Reminder at a Time
+                </span>
+                <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold leading-tight mb-6">
+                    نظّم حياتك اليومية بذكاء، ولا تفوّت أي موعد أو التزام.
+                </h1>
+                <p class="text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto mb-10">
+                    منصة متكاملة تجمع مواعيدك، مهامك، التزاماتك العائلية، وميزانيتك المالية في مكان واحد مع مزامنة سحابية عبر Supabase ودعم التثبيت كتطبيق PWA.
+                </p>
+                <div class="flex flex-wrap items-center justify-center gap-4 mb-14">
+                    <button onclick="openAppWorkspace('dashboard')" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-7 py-4 rounded-2xl shadow-lg shadow-brand-600/25 transition-all">
+                        <i class="fa-solid fa-rocket me-2"></i> ابدأ الآن وافتح التطبيق
+                    </button>
+                    <button onclick="openAuthModal()" class="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-bold px-7 py-4 rounded-2xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">
+                        تسجيل الدخول / إنشاء حساب
+                    </button>
+                </div>
+            </div>
+
+            <!-- قائمة المميزات الخمس في وسط الشاشة (مخفية قبل الدخول، وتظهر وحدها بعد تسجيل الدخول) -->
+            <div id="features-center-grid" class="hidden grid sm:grid-cols-2 lg:grid-cols-5 gap-4 text-center max-w-6xl mx-auto">
+                <button onclick="openAppWorkspace('dashboard')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition-all shadow-sm">
+                    <i class="fa-solid fa-gauge-high text-2xl text-brand-600 mb-2.5"></i>
+                    <h3 class="font-bold text-sm mb-1">لوحة التحكم</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">ملخص سريع ليومك وإنجازاتك</p>
                 </button>
-                <button onclick="openAuthModal()" class="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-bold px-7 py-4 rounded-2xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">
-                    تسجيل الدخول / إنشاء حساب
+                <button onclick="openAppWorkspace('tasks')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition-all shadow-sm">
+                    <i class="fa-solid fa-list-check text-2xl text-emerald-600 mb-2.5"></i>
+                    <h3 class="font-bold text-sm mb-1">إدارة المهام</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">تصنيف الأولويات ومتابعة التنفيذ</p>
+                </button>
+                <button onclick="openAppWorkspace('events')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition-all shadow-sm">
+                    <i class="fa-solid fa-calendar-days text-2xl text-sky-600 mb-2.5"></i>
+                    <h3 class="font-bold text-sm mb-1">المواعيد والتقويم</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">جدولة الاجتماعات والتنبيهات</p>
+                </button>
+                <button onclick="openAppWorkspace('finance')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition-all shadow-sm">
+                    <i class="fa-solid fa-wallet text-2xl text-amber-600 mb-2.5"></i>
+                    <h3 class="font-bold text-sm mb-1">الإدارة المالية</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">متابعة الفواتير والميزانية</p>
+                </button>
+                <button onclick="openAppWorkspace('ai')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-purple-500 transition-all shadow-sm">
+                    <i class="fa-solid fa-wand-magic-sparkles text-2xl text-purple-600 mb-2.5"></i>
+                    <h3 class="font-bold text-sm mb-1">المساعد الذكي AI</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">تحويل أوامرك لمهام ومواعيد</p>
                 </button>
             </div>
         </div>
@@ -101,6 +133,7 @@
                     <button onclick="switchTab('tasks')" id="tab-tasks" class="ws-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">المهام</button>
                     <button onclick="switchTab('events')" id="tab-events" class="ws-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">المواعيد</button>
                     <button onclick="switchTab('finance')" id="tab-finance" class="ws-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">المالية</button>
+                    <button onclick="switchTab('ai')" id="tab-ai" class="ws-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">المساعد الذكي</button>
                 </div>
                 <button onclick="closeAppWorkspace()" class="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-600 hover:bg-rose-600 hover:text-white flex items-center justify-center">
                     <i class="fa-solid fa-xmark"></i>
@@ -139,52 +172,58 @@
             const container = document.getElementById('toast-container');
             const el = document.createElement('div');
             el.className = 'pointer-events-auto bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-medium';
-            el.textContent = msg;
-            container.appendChild(el);
-            setTimeout(() => el.remove(), 3500);
-        }
-
-        const SUPABASE_URL = 'https://jhclxugnhcswzxsyqeeu.supabase.co';
-        const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_1bg2Astk5sK4oh4DHRS9TQ_3woeAj8u';
-        const supabaseClient = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY) : null;
-
-        let authMode = 'login';
-        let currentUser = null;
-        let currentTab = 'dashboard';
-
-        const state = {
-            tasks: [{ id: 1, title: 'مراجعة خطة العمل', done: false }],
-            events: [{ id: 1, title: 'اجتماع الفريق', date: new Date().toISOString().split('T')[0] }],
-            finances: [{ id: 1, title: 'فاتورة الإنترنت', amount: 280, type: 'bill' }]
-        };
-
-        function openAuthModal() {
-            if (currentUser && supabaseClient) {
-                supabaseClient.auth.signOut().then(() => {
-                    currentUser = null;
-                    updateAuthUI();
-                    showStoreToast('تم تسجيل الخروج بنجاح');
-                });
-                return;
-            }
-            document.getElementById('user-auth-modal').classList.remove('hidden');
-        }
-        function closeAuthModal() { document.getElementById('user-auth-modal').classList.add('hidden'); }
-        function switchAuthMode(mode) {
-            authMode = mode;
-            document.getElementById('auth-submit-btn').textContent = mode === 'login' ? 'دخول' : 'إنشاء حساب';
-            document.getElementById('auth-modal-title').textContent = mode === 'login' ? 'تسجيل الدخول إلى LifeMate' : 'إنشاء حساب جديد في LifeMate';
-        }
         function updateAuthUI() {
+            const heroIntro = document.getElementById('hero-intro-block');
+            const featuresGrid = document.getElementById('features-center-grid');
+            const authBtn = document.getElementById('auth-nav-btn');
             const label = document.getElementById('auth-nav-label');
-            const btn = document.getElementById('auth-nav-btn');
+
             if (currentUser) {
-                const name = currentUser.email ? currentUser.email.split('@')[0] : 'حسابي';
-                label.textContent = `خروج (${name})`;
-                btn.className = 'inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl';
+                // بعد تسجيل الدخول: إخفاء المقدمة وإظهار المميزات الخمس فقط في وسط الشاشة
+                if (heroIntro) heroIntro.classList.add('hidden');
+                if (featuresGrid) {
+                    featuresGrid.classList.remove('hidden');
+                    featuresGrid.classList.add('my-20');
+                }
+                if (authBtn && label) {
+                    authBtn.classList.remove('hidden');
+                    authBtn.classList.add('inline-flex');
+                    label.textContent = `خروج (${currentUser.email ? currentUser.email.split('@')[0] : 'حسابي'})`;
+                }
             } else {
-                label.textContent = 'دخول';
-                btn.className = 'inline-flex items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl';
+                // قبل تسجيل الدخول: إظهار المقدمة وزر ابدأ الآن فقط وإخفاء المميزات الخمس
+                if (heroIntro) heroIntro.classList.remove('hidden');
+                if (featuresGrid) {
+                    featuresGrid.classList.add('hidden');
+                    featuresGrid.classList.remove('my-20');
+                }
+                if (authBtn) {
+                    authBtn.classList.add('hidden');
+                    authBtn.classList.remove('inline-flex');
+                }
+            }
+        }
+
+        function runAiCommand(text) {
+            const q = String(text || '').trim();
+            if (!q) return;
+            const log = document.getElementById('ai-result-log');
+            const today = new Date().toISOString().split('T')[0];
+
+            if (/فاتورة|دفع|قسط|مبلغ/.test(q)) {
+                const numMatch = q.match(/(\d+(\.\d+)?)/);
+                const amount = numMatch ? Number(numMatch[1]) : 100;
+                state.finances.unshift({ id: Date.now(), title: q, amount, type: 'bill' });
+                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200">✓ تمت إضافة التزام مالي (${amount}) في قسم المالية.</div>` + log.innerHTML;
+                showStoreToast('أضاف المساعد الذكي العملية إلى المالية');
+            } else if (/اجتماع|موعد|مقابلة/.test(q)) {
+                state.events.unshift({ id: Date.now(), title: q, date: today });
+                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-200">✓ تمت جدولة الموعد في قسم المواعيد.</div>` + log.innerHTML;
+                showStoreToast('أضاف المساعد الذكي الموعد إلى التقويم');
+            } else {
+                state.tasks.unshift({ id: Date.now(), title: q, done: false });
+                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200">✓ تمت إضافة المهمة في قسم المهام.</div>` + log.innerHTML;
+                showStoreToast('أضاف المساعد الذكي المهمة بنجاح');
             }
         }
         async function handleSupabaseAuth(e) {
@@ -254,7 +293,6 @@
     </script>
 </body>
 </html>
-        }
     </script>
 </body>
 </html>

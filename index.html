@@ -1,88 +1,675 @@
-<!-- تحقق صارم من البريد الإلكتروني (إضافة مستقلة لا تغير اللوحة) -->
-<script>
-(function () {
-  const BLOCKED_DOMAINS = new Set([
-    'test.com', 'example.com', 'fake.com', 'email.com', 'invalid.com',
-    'mailinator.com', 'tempmail.com', '10minutemail.com', 'guerrillamail.com',
-    'yopmail.com', 'trashmail.com', 'getnada.com', 'sharklasers.com'
-  ]);
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeMate – رفيق حياتك الذكي</title>
+    <meta name="theme-color" content="#0e7268">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Cairo', 'sans-serif'] },
+                    colors: {
+                        brand: { 500: '#14b8a6', 600: '#0d9488', 700: '#0f766e' }
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body { font-family: 'Cairo', sans-serif; }
+        .toast-enter { animation: toastIn 0.25s ease-out forwards; }
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col">
 
-  function validateEmail(rawEmail) {
-    const email = String(rawEmail || '').trim().toLowerCase();
-    if (!email) {
-      return { valid: false, message: 'يرجى إدخال البريد الإلكتروني.' };
-    }
-    if (/\s/.test(email) || email.includes('..')) {
-      return { valid: false, message: 'صيغة البريد الإلكتروني غير صحيحة.' };
-    }
-    const parts = email.split('@');
-    if (parts.length !== 2) {
-      return { valid: false, message: 'يرجى كتابة بريد إلكتروني صحيح (مثال: name@gmail.com).' };
-    }
-    const [localPart, domain] = parts;
-    if (!/^[a-z0-9._%+-]{2,}$/.test(localPart)) {
-      return { valid: false, message: 'اسم المستخدم قبل @ غير صالح.' };
-    }
-    const domainRegex = /^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
-    if (!domainRegex.test(domain)) {
-      return { valid: false, message: 'نطاق البريد الإلكتروني غير صالح.' };
-    }
-    if (BLOCKED_DOMAINS.has(domain)) {
-      return { valid: false, message: 'البريد الوهمي أو المؤقت غير مسموح، استخدم بريداً حقيقياً.' };
-    }
-    return { valid: true, email };
-  }
+    <!-- الشريط العلوي -->
+    <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                </div>
+                <div>
+                    <span class="font-extrabold text-base sm:text-lg block leading-tight">LifeMate</span>
+                    <span class="text-[11px] text-slate-500 dark:text-slate-400">رفيق حياتك الذكي</span>
+                </div>
+            </div>
 
-  function showErr(msg) {
-    const errBox = document.getElementById('auth-error-box');
-    if (errBox) {
-      errBox.textContent = msg;
-      errBox.classList.remove('hidden');
-    } else {
-      alert(msg);
-    }
-  }
+            <div class="flex items-center gap-2">
+                <span id="user-badge" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-brand-600/10 text-brand-700 dark:text-brand-300"></span>
+                <button id="auth-nav-btn" onclick="openAuthModal()" class="hidden items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                    <span id="auth-nav-label">خروج</span>
+                </button>
+                <button id="mobile-quick-login-btn" onclick="openAuthModal()" class="flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition">
+                    <i class="fa-solid fa-right-to-bracket"></i>
+                    <span>دخول</span>
+                </button>
+                <button id="theme-toggle" type="button" aria-label="تبديل المظهر" class="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-center">
+                    <i class="fa-solid fa-moon dark:hidden"></i>
+                    <i class="fa-solid fa-sun hidden dark:inline text-amber-400"></i>
+                </button>
+            </div>
+        </div>
+    </header>
 
-  function clearErr() {
-    const errBox = document.getElementById('auth-error-box');
-    if (errBox) {
-      errBox.textContent = '';
-      errBox.classList.add('hidden');
-    }
-  }
+    <!-- المحتوى الرئيسي -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-8 space-y-8">
+        <!-- واجهة الترحيب قبل تسجيل الدخول -->
+        <section id="hero-intro-block" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 text-center space-y-5 shadow-sm">
+            <span class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-bold bg-brand-600/10 text-brand-700 dark:text-brand-300">
+                <i class="fa-solid fa-bell"></i> تنبيهات ذكية حسب الساعة • جوال وويندوز
+            </span>
+            <h1 class="text-2xl sm:text-4xl font-extrabold leading-snug">
+                نظّم حياتك اليومية بذكاء، ولا تفوّت أي موعد أو التزام
+            </h1>
+            <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
+                منصة متكاملة تجمع مواعيدك مع التنبيه الصوتي والإشعارات، مهامك، الإدارة المالية، والمساعد الذكي مع دعم الدخول المحلي الآمن عند تعذر الاتصال بالخادم.
+            </p>
+            <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button onclick="openAuthModal('login')" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-6 py-3 rounded-2xl transition">
+                    ابدأ الآن وسجّل دخولك
+                </button>
+                <button onclick="openAuthModal('signup')" class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold px-6 py-3 rounded-2xl transition">
+                    إنشاء حساب جديد
+                </button>
+            </div>
+        </section>
 
-  function runCheck(e) {
-    const emailInput = document.getElementById('auth-email') ||
-                       document.querySelector('#user-auth-modal input[type="email"]');
-    if (!emailInput) return;
+        <!-- شبكة المميزات الخمس بعد تسجيل الدخول -->
+        <section id="features-center-grid" class="hidden space-y-6">
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <button onclick="switchTab('dashboard')" data-tab="dashboard" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                    <i class="fa-solid fa-gauge-high text-brand-600 text-lg mb-2 block"></i>
+                    <span class="font-bold text-sm block">لوحة التحكم</span>
+                    <span class="text-[11px] text-slate-500">ملخص سريع</span>
+                </button>
+                <button onclick="switchTab('tasks')" data-tab="tasks" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                    <i class="fa-solid fa-list-check text-emerald-600 text-lg mb-2 block"></i>
+                    <span class="font-bold text-sm block">إدارة المهام</span>
+                    <span class="text-[11px] text-slate-500">أولويات وإنجاز</span>
+                </button>
+                <button onclick="switchTab('events')" data-tab="events" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                    <i class="fa-solid fa-calendar-check text-sky-600 text-lg mb-2 block"></i>
+                    <span class="font-bold text-sm block">المواعيد والتنبيه</span>
+                    <span class="text-[11px] text-slate-500">حسب الساعة</span>
+                </button>
+                <button onclick="switchTab('finance')" data-tab="finance" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                    <i class="fa-solid fa-wallet text-amber-600 text-lg mb-2 block"></i>
+                    <span class="font-bold text-sm block">الإدارة المالية</span>
+                    <span class="text-[11px] text-slate-500">دخل ومصروفات</span>
+                </button>
+                <button onclick="switchTab('ai')" data-tab="ai" class="tab-btn col-span-2 sm:col-span-1 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                    <i class="fa-solid fa-wand-magic-sparkles text-purple-600 text-lg mb-2 block"></i>
+                    <span class="font-bold text-sm block">المساعد الذكي</span>
+                    <span class="text-[11px] text-slate-500">تحويل سريع</span>
+                </button>
+            </div>
 
-    const result = validateEmail(emailInput.value);
-    if (!result.valid) {
-      if (e) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      }
-      showErr(result.message);
-      emailInput.focus();
-      return false;
-    }
+            <div id="workspace-body" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 space-y-5 shadow-sm"></div>
+        </section>
+    </main>
 
-    emailInput.value = result.email;
-    clearErr();
-    return true;
-  }
+    <!-- نافذة تسجيل الدخول -->
+    <div id="user-auth-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-md p-6 space-y-5 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h2 id="auth-modal-title" class="text-lg font-extrabold">تسجيل الدخول إلى LifeMate</h2>
+                <button type="button" onclick="closeAuthModal()" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
 
-  // اعتراض الضغط على زر الدخول/التسجيل قبل الكود القديم
-  document.addEventListener('click', function (e) {
-    const btn = e.target.closest('#auth-submit-btn');
-    if (btn) runCheck(e);
-  }, true);
+            <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
+                <button id="tab-login-btn" type="button" onclick="switchAuthMode('login')" class="py-2 rounded-xl text-sm font-bold bg-white dark:bg-slate-900 text-brand-600">تسجيل الدخول</button>
+                <button id="tab-signup-btn" type="button" onclick="switchAuthMode('signup')" class="py-2 rounded-xl text-sm font-bold text-slate-500">إنشاء حساب</button>
+            </div>
 
-  // اعتراض الإرسال بالضغط على Enter داخل النموذج
-  document.addEventListener('submit', function (e) {
-    if (e.target.closest('#user-auth-modal')) runCheck(e);
-  }, true);
-})(); 
-</script>
+            <div id="auth-error-box" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold"></div>
+
+            <form id="auth-form" onsubmit="handleAuthSubmit(event)" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold mb-1">البريد الإلكتروني</label>
+                    <input id="auth-email" type="email" required placeholder="name@example.com" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold mb-1">كلمة المرور (6 أحرف فأكثر)</label>
+                    <input id="auth-password" type="password" required minlength="6" placeholder="••••••••" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                </div>
+                <button id="auth-submit-btn" type="submit" class="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 rounded-xl transition">
+                    دخول
+                </button>
+            </form>
+
+            <button type="button" onclick="handleLocalFallbackFromForm()" class="w-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold py-2.5 rounded-xl transition">
+                متابعة بحسابي المحلي (عند تعذر خادم Supabase)
+            </button>
+        </div>
+    </div>
+
+    <!-- حاوية الإشعارات الداخلية -->
+    <div id="toast-container" class="fixed bottom-5 left-5 z-50 space-y-2 max-w-sm"></div>
+
+    <script>
+        const SUPABASE_URL = 'https://jhclxugnhcswzxsyqecu.supabase.co';
+        const SUPABASE_KEY = '';
+
+        const BLOCKED_EMAIL_DOMAINS = new Set([
+            'test.com', 'example.com', 'fake.com', 'email.com', 'invalid.com',
+            'mailinator.com', 'tempmail.com', '10minutemail.com', 'guerrillamail.com',
+            'yopmail.com', 'trashmail.com', 'getnada.com', 'sharklasers.com'
+        ]);
+
+        function validateEmailStrict(rawEmail) {
+            const email = String(rawEmail || '').trim().toLowerCase();
+            if (!email) return { valid: false, message: 'يرجى إدخال البريد الإلكتروني.' };
+            if (/\s/.test(email) || email.includes('..')) {
+                return { valid: false, message: 'صيغة البريد الإلكتروني غير صحيحة.' };
+            }
+            const parts = email.split('@');
+            if (parts.length !== 2) {
+                return { valid: false, message: 'اكتب بريداً إلكترونياً صحيحاً (مثال: name@gmail.com).' };
+            }
+            const [localPart, domain] = parts;
+            if (!/^[a-z0-9._%+-]{2,}$/.test(localPart)) {
+                return { valid: false, message: 'اسم المستخدم قبل @ غير صالح.' };
+            }
+            if (!/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(domain)) {
+                return { valid: false, message: 'نطاق البريد الإلكتروني غير صالح.' };
+            }
+            if (BLOCKED_EMAIL_DOMAINS.has(domain)) {
+                return { valid: false, message: 'البريد الوهمي أو المؤقت غير مسموح، استخدم بريداً حقيقياً.' };
+            }
+            return { valid: true, email };
+        }
+
+        const safeStorage = {
+            get(key) {
+                try { return window.localStorage.getItem(key); } catch (e) { return null; }
+            },
+            set(key, val) {
+                try { window.localStorage.setItem(key, val); return true; } catch (e) { return false; }
+            },
+            remove(key) {
+                try { window.localStorage.removeItem(key); return true; } catch (e) { return false; }
+            }
+        };
+
+        let supabaseClient = null;
+        try {
+            if (window.supabase && SUPABASE_URL && SUPABASE_KEY) {
+                supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            }
+        } catch (e) {
+            supabaseClient = null;
+        }
+
+        let authMode = 'login';
+        let currentUser = null;
+        let currentTab = 'dashboard';
+        const STORAGE_STATE_KEY = 'lifemate_state_v1';
+        const SESSION_KEY = 'lifemate_local_session_v1';
+        const NOTIFIED_KEY = 'lifemate_notified_v1';
+        const state = { tasks: [], events: [], finances: [] };
+        const notifiedEvents = new Set();
+        let audioUnlocked = false;
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        function showStoreToast(message) {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const el = document.createElement('div');
+            el.className = 'toast-enter bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-xs font-bold px-4 py-3 rounded-2xl shadow-lg border border-slate-700/20';
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => { el.remove(); }, 4200);
+        }
+
+        function loadSavedState() {
+            try {
+                const raw = safeStorage.get(STORAGE_STATE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed.tasks)) state.tasks = parsed.tasks;
+                    if (Array.isArray(parsed.events)) state.events = parsed.events;
+                    if (Array.isArray(parsed.finances)) state.finances = parsed.finances;
+                }
+                const notifRaw = safeStorage.get(NOTIFIED_KEY);
+                if (notifRaw) {
+                    const arr = JSON.parse(notifRaw);
+                    if (Array.isArray(arr)) arr.forEach(k => notifiedEvents.add(k));
+                }
+                const sessionRaw = safeStorage.get(SESSION_KEY);
+                if (sessionRaw) {
+                    const sess = JSON.parse(sessionRaw);
+                    if (sess && sess.email) currentUser = sess;
+                }
+            } catch (e) {}
+        }
+
+        function saveState() {
+            try {
+                safeStorage.set(STORAGE_STATE_KEY, JSON.stringify(state));
+                safeStorage.set(NOTIFIED_KEY, JSON.stringify(Array.from(notifiedEvents).slice(-120)));
+            } catch (e) {}
+        }
+
+        function unlockAudioContext() {
+            if (audioUnlocked) return;
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                gain.gain.value = 0.0001;
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.02);
+                setTimeout(() => { ctx.close().catch(() => {}); }, 80);
+                audioUnlocked = true;
+            } catch (e) {}
+        }
+
+        function playReminderTone() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(880, ctx.currentTime);
+                osc.frequency.setValueAtTime(1046.5, ctx.currentTime + 0.14);
+                gain.gain.setValueAtTime(0.14, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.46);
+                setTimeout(() => { ctx.close().catch(() => {}); }, 600);
+            } catch (e) {}
+        }
+
+        function triggerVibration() {
+            try {
+                if (navigator && typeof navigator.vibrate === 'function') {
+                    navigator.vibrate([220, 120, 220]);
+                }
+            } catch (e) {}
+        }
+
+        async function showSystemNotification(title, body) {
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            try {
+                if ('serviceWorker' in navigator) {
+                    const reg = await navigator.serviceWorker.getRegistration();
+                    if (reg && typeof reg.showNotification === 'function') {
+                        await reg.showNotification(title, { body, tag: title, renotify: true });
+                        return;
+                    }
+                }
+            } catch (e) {}
+            try { new Notification(title, { body }); } catch (e) {}
+        }
+
+        async function requestReminderPermission() {
+            unlockAudioContext();
+            if (!('Notification' in window)) {
+                showStoreToast('متصفحك يدعم التنبيهات الصوتية والداخلية فقط.');
+                return;
+            }
+            if (Notification.permission === 'granted') {
+                playReminderTone();
+                triggerVibration();
+                showStoreToast('تنبيهات المواعيد مفعّلة بالفعل على هذا الجهاز.');
+                return;
+            }
+            try {
+                const perm = await Notification.requestPermission();
+                if (perm === 'granted') {
+                    playReminderTone();
+                    triggerVibration();
+                    showStoreToast('تم تفعيل إشعارات المواعيد بنجاح!');
+                    switchTab('events');
+                } else {
+                    showStoreToast('تم الإبقاء على التنبيه الصوتي والداخلي.');
+                }
+            } catch (e) {
+                showStoreToast('تعذر طلب الإذن، ستعمل التنبيهات الداخلية والصوتية.');
+            }
+        }
+
+        function checkEventReminders() {
+            const now = new Date();
+            const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            const currentHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            let triggered = false;
+            state.events.forEach(ev => {
+                const key = `${ev.id}_${ev.date}_${ev.time}`;
+                if (ev.date === today && ev.time === currentHm && !notifiedEvents.has(key)) {
+                    notifiedEvents.add(key);
+                    triggered = true;
+                    playReminderTone();
+                    triggerVibration();
+                    showStoreToast(`⏰ حان موعد: ${ev.title} (${ev.type})`);
+                    showSystemNotification(`LifeMate: ${ev.title}`, `${ev.type} • الساعة ${ev.time}`);
+                }
+            });
+            if (triggered) saveState();
+        }
+
+        function updateAuthUI() {
+            const navBtn = document.getElementById('auth-nav-btn');
+            const mobileBtn = document.getElementById('mobile-quick-login-btn');
+            const badge = document.getElementById('user-badge');
+            const intro = document.getElementById('hero-intro-block');
+            const grid = document.getElementById('features-center-grid');
+
+            if (currentUser) {
+                navBtn?.classList.remove('hidden');
+                navBtn?.classList.add('flex');
+                mobileBtn?.classList.add('hidden');
+                if (badge) {
+                    badge.textContent = currentUser.email;
+                    badge.classList.remove('hidden');
+                }
+                intro?.classList.add('hidden');
+                grid?.classList.remove('hidden');
+                switchTab(currentTab);
+            } else {
+                navBtn?.classList.add('hidden');
+                navBtn?.classList.remove('flex');
+                mobileBtn?.classList.remove('hidden');
+                badge?.classList.add('hidden');
+                intro?.classList.remove('hidden');
+                grid?.classList.add('hidden');
+            }
+        }
+
+        function openAuthModal(mode = 'login') {
+            if (currentUser) {
+                currentUser = null;
+                safeStorage.remove(SESSION_KEY);
+                if (supabaseClient?.auth) supabaseClient.auth.signOut().catch(() => {});
+                updateAuthUI();
+                showStoreToast('تم تسجيل الخروج.');
+                return;
+            }
+            const errBox = document.getElementById('auth-error-box');
+            if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+            switchAuthMode(mode);
+            document.getElementById('user-auth-modal')?.classList.remove('hidden');
+        }
+
+        function closeAuthModal() {
+            document.getElementById('user-auth-modal')?.classList.add('hidden');
+        }
+
+        function switchAuthMode(mode) {
+            authMode = mode;
+            const isLogin = mode === 'login';
+            const title = document.getElementById('auth-modal-title');
+            const submit = document.getElementById('auth-submit-btn');
+            const loginBtn = document.getElementById('tab-login-btn');
+            const signupBtn = document.getElementById('tab-signup-btn');
+            if (title) title.textContent = isLogin ? 'تسجيل الدخول إلى LifeMate' : 'إنشاء حساب في LifeMate';
+            if (submit) submit.textContent = isLogin ? 'دخول' : 'إنشاء حساب';
+            loginBtn?.classList.toggle('bg-white', isLogin);
+            loginBtn?.classList.toggle('text-brand-600', isLogin);
+            signupBtn?.classList.toggle('bg-white', !isLogin);
+            signupBtn?.classList.toggle('text-brand-600', !isLogin);
+        }
+
+        function setAuthError(msg) {
+            const errBox = document.getElementById('auth-error-box');
+            if (!errBox) return;
+            errBox.textContent = msg;
+            errBox.classList.remove('hidden');
+        }
+
+        function completeLocalLogin(email) {
+            const check = validateEmailStrict(email);
+            if (!check.valid) {
+                setAuthError(check.message);
+                return;
+            }
+            const cleanEmail = check.email;
+            currentUser = { email: cleanEmail, mode: 'local' };
+            safeStorage.set(SESSION_KEY, JSON.stringify(currentUser));
+            updateAuthUI();
+            closeAuthModal();
+            showStoreToast(`مرحباً بك، ${cleanEmail.split('@')[0]}!`);
+        }
+
+        function handleLocalFallbackFromForm() {
+            const rawEmail = (document.getElementById('auth-email')?.value || '').trim();
+            if (!rawEmail) {
+                setAuthError('أدخل بريدك الإلكتروني الحقيقي أولاً للمتابعة بالبديل المحلي.');
+                return;
+            }
+            completeLocalLogin(rawEmail);
+        }
+
+        async function handleAuthSubmit(event) {
+            event.preventDefault();
+            unlockAudioContext();
+            const rawEmail = document.getElementById('auth-email')?.value || '';
+            const password = document.getElementById('auth-password')?.value || '';
+            const check = validateEmailStrict(rawEmail);
+
+            if (!check.valid) {
+                setAuthError(check.message);
+                return;
+            }
+            if (password.length < 6) {
+                setAuthError('كلمة المرور يجب أن تكون 6 أحرف فأكثر.');
+                return;
+            }
+
+            const email = check.email;
+            if (!supabaseClient) {
+                completeLocalLogin(email);
+                return;
+            }
+
+            try {
+                const res = authMode === 'signup'
+                    ? await supabaseClient.auth.signUp({ email, password })
+                    : await supabaseClient.auth.signInWithPassword({ email, password });
+
+                if (res.error) {
+                    setAuthError(res.error.message || 'تعذر التحقق من الحساب عبر الخادم.');
+                    return;
+                }
+                currentUser = res.data?.user || { email, mode: 'supabase' };
+                safeStorage.set(SESSION_KEY, JSON.stringify({ email, mode: 'supabase' }));
+                updateAuthUI();
+                closeAuthModal();
+                showStoreToast('تم تسجيل الدخول بنجاح.');
+            } catch (e) {
+                completeLocalLogin(email);
+            }
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            const now = new Date();
+            const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            const body = document.getElementById('workspace-body');
+            if (!body) return;
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                const active = btn.dataset.tab === tab;
+                btn.classList.toggle('ring-2', active);
+                btn.classList.toggle('ring-brand-600', active);
+            });
+
+            if (tab === 'dashboard') {
+                const doneCount = state.tasks.filter(t => t.done).length;
+                const income = state.finances.filter(f => f.type === 'income').reduce((s, f) => s + Number(f.amount || 0), 0);
+                const expense = state.finances.filter(f => f.type !== 'income').reduce((s, f) => s + Number(f.amount || 0), 0);
+                body.innerHTML = `
+                    <div class="grid sm:grid-cols-3 gap-4">
+                        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                            <span class="text-xs text-slate-500">المهام المنجزة</span>
+                            <strong class="text-2xl font-extrabold block mt-1">${doneCount} / ${state.tasks.length}</strong>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                            <span class="text-xs text-slate-500">المواعيد القادمة</span>
+                            <strong class="text-2xl font-extrabold block mt-1">${state.events.length}</strong>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                            <span class="text-xs text-slate-500">صافي الرصيد</span>
+                            <strong class="text-2xl font-extrabold block mt-1 ${income - expense >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${income - expense}</strong>
+                        </div>
+                    </div>`;
+            } else if (tab === 'tasks') {
+                body.innerHTML = `
+                    <form onsubmit="event.preventDefault();state.tasks.unshift({id:Date.now(),title:this.t.value,category:this.c.value,priority:this.p.value,date:this.d.value,done:false});saveState();this.reset();switchTab('tasks')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                        <input name="t" required placeholder="عنوان المهمة..." class="sm:col-span-5 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <select name="c" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                            <option value="عمل">عمل</option><option value="شخصي">شخصي</option><option value="عائلي">عائلي</option><option value="دراسة">دراسة</option>
+                        </select>
+                        <select name="p" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                            <option value="عالية">عالية</option><option value="متوسطة" selected>متوسطة</option><option value="منخفضة">منخفضة</option>
+                        </select>
+                        <input type="date" name="d" value="${today}" class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <button class="sm:col-span-12 bg-brand-600 hover:bg-brand-700 text-white py-2.5 rounded-xl font-bold text-sm">إضافة المهمة</button>
+                    </form>
+                    <div class="space-y-2.5">
+                        ${state.tasks.map(t => `
+                            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                                <label class="flex items-center gap-3 cursor-pointer flex-1">
+                                    <input type="checkbox" ${t.done ? 'checked' : ''} onchange="const item=state.tasks.find(x=>x.id===${t.id});if(item){item.done=!item.done;saveState();}switchTab('tasks')" class="w-4 h-4 accent-brand-600">
+                                    <div>
+                                        <span class="font-bold text-sm block ${t.done ? 'line-through opacity-50' : ''}">${escapeHtml(t.title)}</span>
+                                        <span class="text-xs text-slate-500">${escapeHtml(t.category)} • أولوية: ${escapeHtml(t.priority)} • ${escapeHtml(t.date)}</span>
+                                    </div>
+                                </label>
+                                <button onclick="state.tasks=state.tasks.filter(x=>x.id!==${t.id});saveState();switchTab('tasks')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
+                            </div>
+                        `).join('')}
+                    </div>`;
+            } else if (tab === 'events') {
+                const permStatus = ('Notification' in window && Notification.permission === 'granted') ? 'مفعّلة' : 'غير مفعّلة';
+                body.innerHTML = `
+                    <div class="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-xs">
+                        <span>حالة إشعارات الجهاز: <strong>${permStatus}</strong> (تحقق تلقائي حسب الساعة في الجوال والويندوز)</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="playReminderTone();triggerVibration();showStoreToast('اختبار صوت وتنبيه الموعد');" class="px-3 py-1.5 rounded-lg bg-slate-700 text-white font-bold">اختبار</button>
+                            <button type="button" onclick="requestReminderPermission()" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold">تفعيل التنبيهات</button>
+                        </div>
+                    </div>
+                    <form onsubmit="event.preventDefault();state.events.unshift({id:Date.now(),title:this.e.value,type:this.ty.value,date:this.d.value,time:this.tm.value,location:this.loc.value});saveState();checkEventReminders();this.reset();switchTab('events')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                        <input name="e" required placeholder="اسم الموعد..." class="sm:col-span-4 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <select name="ty" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                            <option value="اجتماع">اجتماع</option><option value="طبيب">طبيب</option><option value="عائلي">عائلي</option><option value="أخرى">أخرى</option>
+                        </select>
+                        <input type="date" name="d" value="${today}" required class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <input type="time" name="tm" value="12:00" required class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <input name="loc" placeholder="الموقع أو رابط الاجتماع (اختياري)..." class="sm:col-span-9 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <button class="sm:col-span-3 bg-sky-600 hover:bg-sky-700 text-white py-2.5 rounded-xl font-bold text-sm">حفظ الموعد</button>
+                    </form>
+                    <div class="space-y-2.5">
+                        ${state.events.map(e => `
+                            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                                <div>
+                                    <span class="font-bold text-sm block">${escapeHtml(e.title)}</span>
+                                    <span class="text-xs text-slate-500">${escapeHtml(e.type)} • ${escapeHtml(e.date)} • ${escapeHtml(e.time)}${e.location ? ' • ' + escapeHtml(e.location) : ''}</span>
+                                </div>
+                                <button onclick="state.events=state.events.filter(x=>x.id!==${e.id});saveState();switchTab('events')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
+                            </div>
+                        `).join('')}
+                    </div>`;
+            } else if (tab === 'finance') {
+                body.innerHTML = `
+                    <form onsubmit="event.preventDefault();state.finances.unshift({id:Date.now(),title:this.title.value,type:this.type.value,amount:Number(this.amount.value||0),date:this.date.value});saveState();this.reset();switchTab('finance')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                        <input name="title" required placeholder="وصف القيد المالي..." class="sm:col-span-5 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <select name="type" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                            <option value="expense">مصروف</option><option value="income">دخل</option>
+                        </select>
+                        <input type="number" step="any" name="amount" required placeholder="المبلغ" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <input type="date" name="date" value="${today}" class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <button class="sm:col-span-12 bg-amber-600 hover:bg-amber-700 text-white py-2.5 rounded-xl font-bold text-sm">تسجيل القيد</button>
+                    </form>
+                    <div class="space-y-2.5">
+                        ${state.finances.map(f => `
+                            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                                <div>
+                                    <span class="font-bold text-sm block">${escapeHtml(f.title)}</span>
+                                    <span class="text-xs text-slate-500">${f.type === 'income' ? 'دخل' : 'مصروف'} • ${escapeHtml(f.date)}</span>
+                                </div>
+                                <div class="flex items-center gap-3">
+                                    <strong class="text-sm ${f.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${f.type === 'income' ? '+' : '-'}${Number(f.amount || 0)}</strong>
+                                    <button onclick="state.finances=state.finances.filter(x=>x.id!==${f.id});saveState();switchTab('finance')" class="text-rose-500 text-xs font-bold">حذف</button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>`;
+            } else if (tab === 'ai') {
+                body.innerHTML = `
+                    <form onsubmit="event.preventDefault();const txt=this.cmd.value.trim();if(!txt)return;const numMatch=txt.match(/(\\d+(?:\\.\\d+)?)/);if(numMatch){state.finances.unshift({id:Date.now(),title:txt,type:'expense',amount:Number(numMatch[1]),date:'${today}'});saveState();showStoreToast('تم تحويل الأمر إلى قيد مالي.');}else{state.tasks.unshift({id:Date.now(),title:txt,category:'شخصي',priority:'متوسطة',date:'${today}',done:false});saveState();showStoreToast('تم تحويل الأمر إلى مهمة.');}this.reset();switchTab('ai')" class="space-y-3">
+                        <label class="block text-sm font-bold">اكتب أمراً سريعاً بالعربية (مثال: "مصروف 500 غداء" أو "مراجعة تقرير")</label>
+                        <div class="flex gap-2">
+                            <input name="cmd" required placeholder="أدخل الأمر هنا..." class="flex-1 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                            <button class="bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm">تحويل</button>
+                        </div>
+                    </form>`;
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadSavedState();
+            updateAuthUI();
+            checkEventReminders();
+            setInterval(checkEventReminders, 20000);
+
+            document.getElementById('theme-toggle')?.addEventListener('click', () => {
+                const isDark = document.documentElement.classList.toggle('dark');
+                safeStorage.set('lifemate_theme', isDark ? 'dark' : 'light');
+            });
+            if (safeStorage.get('lifemate_theme') === 'dark') {
+                document.documentElement.classList.add('dark');
+            }
+
+            document.getElementById('auth-email')?.addEventListener('blur', (e) => {
+                const val = e.target.value.trim();
+                if (!val) return;
+                const res = validateEmailStrict(val);
+                if (!res.valid) setAuthError(res.message);
+                else {
+                    const errBox = document.getElementById('auth-error-box');
+                    if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+                }
+            });
+
+            ['click', 'touchstart'].forEach(ev => {
+                document.addEventListener(ev, unlockAudioContext, { passive: true });
+            });
+        });
+    </script>
 </body>
 </html>

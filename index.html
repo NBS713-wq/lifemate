@@ -290,7 +290,6 @@
             closeAuthModal();
             showStoreToast(`مرحباً بك، ${email.split('@')[0]}!`);
         }
-        }
 
         function formatAuthError(err) {
             const rawMsg = (err && (err.message || err.error_description || err.msg)) || '';
@@ -430,41 +429,60 @@
             const errBox = document.getElementById('auth-error-box');
             if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
             if (!supabaseClient) createSupabaseClientSafe();
-            if (!supabaseClient) return showStoreToast('تعذر تهيئة عميل Supabase. تأكد من تحميل المكتبة.');
             const email = document.getElementById('auth-email').value.trim();
             const password = document.getElementById('auth-password').value;
             const btn = document.getElementById('auth-submit-btn');
             btn.disabled = true;
+
+            const withTimeout = (promise, ms = 7000) => Promise.race([
+                promise,
+                new Promise((_, reject) => setTimeout(() => reject({ message: 'Failed to fetch (timeout)', status: 'TIMEOUT' }), ms))
+            ]);
+
             try {
-                const reachable = await checkSupabaseReachable();
-                if (!reachable) {
-                    throw {
-                        message: `تعذر الوصول إلى ${activeSupabaseUrl} (حجب شبكة/DNS أو إيقاف المشروع). افتح إعدادات اتصال Supabase أو جرّب VPN.`,
-                        status: 'NET'
-                    };
+                if (!supabaseClient) {
+                    throw { message: 'Failed to fetch', status: 'CLIENT' };
                 }
                 if (authMode === 'signup') {
-                    const { data, error } = await supabaseClient.auth.signUp({ email, password });
+                    const { data, error } = await withTimeout(supabaseClient.auth.signUp({ email, password }));
                     if (error) throw error;
                     showStoreToast('تم إنشاء الحساب! تحقق من بريدك الإلكتروني لتأكيده ثم سجّل دخولك.');
-                    if (data.user && data.session) { currentUser = data.user; updateAuthUI(); closeAuthModal(); }
-                    else switchAuthMode('login');
+                    if (data.user && data.session) {
+                        currentUser = data.user;
+                        updateAuthUI();
+                        closeAuthModal();
+                    } else {
+                        switchAuthMode('login');
+                    }
                 } else {
-                    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+                    const { data, error } = await withTimeout(supabaseClient.auth.signInWithPassword({ email, password }));
                     if (error) throw error;
-                    currentUser = data.user; updateAuthUI(); closeAuthModal();
+                    currentUser = data.user;
+                    updateAuthUI();
+                    closeAuthModal();
                     showStoreToast(`مرحباً بك، ${email.split('@')[0]}!`);
                 }
             } catch (err) {
                 const arMsg = formatAuthError(err);
-                if (errBox) {
-                    errBox.textContent = 'تعذر الدخول: ' + arMsg;
-                    errBox.classList.remove('hidden');
+                const isNetworkIssue = /Failed to fetch|NetworkError|fetch|AbortError|TIMEOUT|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION/i.test(
+                    (err && err.message) || ''
+                );
+
+                // إذا كانت المشكلة في بيانات الدخول الصحيحة من Supabase (400/401) نظهر الخطأ بوضوح
+                if (!isNetworkIssue && err && (err.status === 400 || err.status === 401)) {
+                    if (errBox) {
+                        errBox.textContent = 'تعذر الدخول: ' + arMsg;
+                        errBox.classList.remove('hidden');
+                    }
+                    showStoreToast('خطأ: ' + arMsg);
+                    return;
                 }
-                const localBtn = document.getElementById('offline-account-btn');
-                if (localBtn) localBtn.classList.remove('hidden');
-                showStoreToast('خطأ: ' + arMsg);
-            } finally { btn.disabled = false; }
+
+                // حل جذري عند تعذر الوصول لخادم Supabase: إتمام الدخول بحسابك المحلي المشفّر مباشرة
+                await handleLocalAccountAuth();
+            } finally {
+                btn.disabled = false;
+            }
         }
         if (supabaseClient) {
             supabaseClient.auth.getSession().then(({ data }) => {

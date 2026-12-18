@@ -1,33 +1,86 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl" class="scroll-smooth">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LifeMate – رفيق حياتك | Organize Your Life, One Reminder at a Time</title>
-    <meta name="description" content="المساعد الشخصي الذكي لتنظيم المواعيد، المهام، الالتزامات الشخصية، والإدارة المالية في مكان واحد.">
-    <link rel="manifest" href="./manifest.json">
-    <meta name="theme-color" content="#0e7268">
+let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
+        let activeSupabaseKey = safeStorage.get('lifemate_sb_key') || SUPABASE_KEY;
+        let supabaseClient = null;
+        let authMode = 'login';
+        let currentUser = null;
+        let currentTab = 'dashboard';
+        const state = {
+            tasks: [],
+            events: [],
+            finances: []
+        };
 
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        const safeStorage = {
+            get(key) {
+                try { return window.localStorage.getItem(key); } catch (e) { return null; }
+            },
+            set(key, val) {
+                try { window.localStorage.setItem(key, val); return true; } catch (e) { return false; }
+            },
+            remove(key) {
+                try { window.localStorage.removeItem(key); return true; } catch (e) { return false; }
+            }
+        };
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+        function formatAuthError(err) {
+            const msg = String((err && err.message) || err || '');
+            if (/Invalid login credentials/i.test(msg)) return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+            if (/Email not confirmed/i.test(msg)) return 'يرجى تأكيد البريد الإلكتروني أولاً.';
+            if (/User already registered/i.test(msg)) return 'هذا البريد مسجل مسبقاً، جرّب تسجيل الدخول.';
+            if (/Failed to fetch|NetworkError|TIMEOUT|ERR_NAME_NOT_RESOLVED/i.test(msg)) {
+                return 'تعذر الوصول إلى خادم Supabase من الشبكة الحالية.';
+            }
+            return msg || 'تعذر إتمام العملية.';
+        }
 
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['"IBM Plex Sans Arabic"', 'Inter', 'sans-serif'] },
-                    colors: {
-                        brand: {
-                            50: '#eefaf8', 100: '#d5f2ee', 200: '#ade4de', 300: '#7ad0c8',
-                            400: '#49b5ac', 500: '#2d9991', 600: '#0e7268', 700: '#1c635e',
-                            800: '#1a4f4c', 900: '#194240', 950: '#0a2625'
-                        }
+        function updateAuthUI() {
+            const navBtn = document.getElementById('auth-nav-btn');
+            const navLabel = document.getElementById('auth-nav-label');
+            const intro = document.getElementById('hero-intro-block');
+            const grid = document.getElementById('features-center-grid');
+            if (currentUser) {
+                if (navBtn) { navBtn.classList.remove('hidden'); navBtn.classList.add('flex'); }
+                if (navLabel) navLabel.textContent = 'خروج';
+                if (intro) intro.classList.add('hidden');
+                if (grid) grid.classList.remove('hidden');
+            } else {
+                if (navBtn) { navBtn.classList.add('hidden'); navBtn.classList.remove('flex'); }
+                if (intro) intro.classList.remove('hidden');
+                if (grid) grid.classList.add('hidden');
+            }
+        }
+
+        function openAuthModal() {
+            if (currentUser) {
+                if (supabaseClient && supabaseClient.auth) {
+                    supabaseClient.auth.signOut().catch(() => {});
+                }
+                currentUser = null;
+                updateAuthUI();
+                showStoreToast('تم تسجيل الخروج.');
+                return;
+            }
+            const errBox = document.getElementById('auth-error-box');
+            if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+            document.getElementById('user-auth-modal')?.classList.remove('hidden');
+        }
+
+        function closeAuthModal() {
+            document.getElementById('user-auth-modal')?.classList.add('hidden');
+        }
+
+        function switchAuthMode(mode) {
+            authMode = mode;
+            const loginBtn = document.getElementById('tab-login-btn');
+            const signupBtn = document.getElementById('tab-signup-btn');
+            const submitBtn = document.getElementById('auth-submit-btn');
+            const title = document.getElementById('auth-modal-title');
+            const isLogin = mode === 'login';
+            if (title) title.textContent = isLogin ? 'تسجيل الدخول إلى LifeMate' : 'إنشاء حساب في LifeMate';
+            if (submitBtn) submitBtn.textContent = isLogin ? 'دخول' : 'إنشاء حساب';
+            if (loginBtn) loginBtn.className = isLogin ? 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600' : 'flex-1 py-2 rounded-lg text-slate-500';
+            if (signupBtn) signupBtn.className = !isLogin ? 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600' : 'flex-1 py-2 rounded-lg text-slate-500';
+        }
                     }
                 }
             }
@@ -221,10 +274,8 @@
             }
             activeSupabaseUrl = urlVal;
             activeSupabaseKey = keyVal;
-            try {
-                localStorage.setItem('lifemate_sb_url', urlVal);
-                localStorage.setItem('lifemate_sb_key', keyVal);
-            } catch (e) {}
+            safeStorage.set('lifemate_sb_url', urlVal);
+            safeStorage.set('lifemate_sb_key', keyVal);
             createSupabaseClientSafe();
             showStoreToast('تم تحديث إعدادات Supabase وإعادة الاتصال.');
         }
@@ -232,10 +283,8 @@
         function resetSupabaseConfig() {
             activeSupabaseUrl = SUPABASE_URL;
             activeSupabaseKey = SUPABASE_KEY;
-            try {
-                localStorage.removeItem('lifemate_sb_url');
-                localStorage.removeItem('lifemate_sb_key');
-            } catch (e) {}
+            safeStorage.remove('lifemate_sb_url');
+            safeStorage.remove('lifemate_sb_key');
             initSupabaseInputs();
             createSupabaseClientSafe();
             showStoreToast('تمت استعادة إعدادات Supabase الافتراضية.');
@@ -274,10 +323,10 @@
             try {
                 const credKey = safeAccountKey(email);
                 const hash = await hashCredentials(email, password);
-                const savedHash = localStorage.getItem(credKey);
+                const savedHash = safeStorage.get(credKey);
 
                 if (authMode === 'signup') {
-                    localStorage.setItem(credKey, hash);
+                    safeStorage.set(credKey, hash);
                     currentUser = { email, mode: 'local' };
                     updateAuthUI();
                     closeAuthModal();
@@ -286,7 +335,7 @@
                 }
 
                 if (!savedHash) {
-                    localStorage.setItem(credKey, hash);
+                    safeStorage.set(credKey, hash);
                     currentUser = { email, mode: 'local' };
                     updateAuthUI();
                     closeAuthModal();
@@ -556,3 +605,4 @@
     </script>
 </body>
 </html>
+  

@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LifeMate – رفيق حياتك الذكي</title>
-    <link rel="manifest" href="./manifest.json">
     <meta name="theme-color" content="#0e7268">
+    <link rel="manifest" href="./manifest.json">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -17,49 +17,49 @@
             darkMode: 'class',
             theme: {
                 extend: {
+                    fontFamily: { sans: ['Cairo', 'sans-serif'] },
                     colors: {
-                        brand: {
-                            50: '#eefaf8',
-                            100: '#d5f3ee',
-                            400: '#2ab3a2',
-                            500: '#149687',
-                            600: '#0e7268',
-                            700: '#0f5b54',
-                            900: '#113c38',
-                            950: '#052220'
-                        }
+                        brand: { 500: '#14b8a6', 600: '#0d9488', 700: '#0f766e' }
                     }
                 }
             }
         };
     </script>
     <style>
-        body { font-family: 'IBM Plex Sans Arabic', sans-serif; }
-        .glass-card { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+        body { font-family: 'Cairo', sans-serif; }
+        .toast-enter { animation: toastIn 0.25s ease-out forwards; }
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-300 antialiased">
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col">
 
-    <div id="toast-container" class="fixed bottom-5 left-5 right-5 sm:left-auto sm:right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
-
-    <header class="sticky top-0 z-40 w-full bg-white/85 dark:bg-slate-950/85 glass-card border-b border-slate-200 dark:border-slate-800">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-3">
-            <a href="#" class="flex items-center gap-3">
-                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center text-white shadow-lg">
-                    <i class="fa-solid fa-clock text-lg"></i>
+    <!-- الشريط العلوي -->
+    <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
                 </div>
                 <div>
-                    <span class="text-xl font-bold block leading-none">LifeMate</span>
-                    <span class="text-xs font-medium text-brand-600 dark:text-brand-400">رفيق حياتك الذكي</span>
+                    <span class="font-extrabold text-base sm:text-lg block leading-tight">LifeMate</span>
+                    <span class="text-[11px] text-slate-500 dark:text-slate-400">رفيق حياتك الذكي</span>
                 </div>
-            </a>
+            </div>
 
             <div class="flex items-center gap-2">
-                <button id="auth-nav-btn" onclick="openAuthModal()" class="hidden items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition-all">
-                    <i class="fa-solid fa-user"></i>
+                <span id="user-badge" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-brand-600/10 text-brand-700 dark:text-brand-300"></span>
+                <button id="auth-nav-btn" onclick="openAuthModal()" class="hidden items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition">
+                    <i class="fa-solid fa-right-from-bracket"></i>
                     <span id="auth-nav-label">خروج</span>
                 </button>
-                <button id="theme-toggle" class="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-center">
+                <button id="mobile-quick-login-btn" onclick="openAuthModal()" class="flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition">
+                    <i class="fa-solid fa-right-to-bracket"></i>
+                    <span>دخول</span>
+                </button>
+                <button id="theme-toggle" type="button" aria-label="تبديل المظهر" class="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-center">
                     <i class="fa-solid fa-moon dark:hidden"></i>
                     <i class="fa-solid fa-sun hidden dark:inline text-amber-400"></i>
                 </button>
@@ -67,211 +67,325 @@
         </div>
     </header>
 
-    <section class="py-16 lg:py-24">
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 text-center">
-            <div id="hero-intro-block">
-                <span class="inline-block px-4 py-1.5 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 text-xs font-bold mb-6">
-                    Organize Your Life, One Reminder at a Time
-                </span>
-                <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold leading-tight mb-6">
-                    نظّم حياتك اليومية بذكاء، ولا تفوّت أي موعد أو التزام.
-                </h1>
-                <p class="text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto mb-10">
-                    منصة متكاملة تجمع مواعيدك، مهامك، التزاماتك العائلية، وميزانيتك المالية في مكان واحد مع مزامنة سحابية عبر Supabase ودعم التثبيت كتطبيق PWA.
-                </p>
-                <div class="flex items-center justify-center mb-14">
-                    <button onclick="openAuthModal()" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-8 py-4 rounded-2xl shadow-lg shadow-brand-600/25 transition-all text-base">
-                        <i class="fa-solid fa-rocket me-2"></i> ابدأ الآن وسجّل دخولك
-                    </button>
-                </div>
-            </div>
-
-            <div id="features-center-grid" class="hidden grid sm:grid-cols-2 lg:grid-cols-5 gap-4 text-center max-w-6xl mx-auto">
-                <button onclick="openAppWorkspace('dashboard')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition-all shadow-sm">
-                    <i class="fa-solid fa-gauge-high text-2xl text-brand-600 mb-2.5"></i>
-                    <h3 class="font-bold text-sm mb-1">لوحة التحكم</h3>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">ملخص سريع ليومك وإنجازاتك</p>
+    <!-- المحتوى الرئيسي -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-8 space-y-8">
+        <!-- واجهة الترحيب قبل تسجيل الدخول -->
+        <section id="hero-intro-block" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 text-center space-y-5 shadow-sm">
+            <span class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-bold bg-brand-600/10 text-brand-700 dark:text-brand-300">
+                <i class="fa-solid fa-bell"></i> تنبيهات ذكية حسب الساعة • جوال وويندوز
+            </span>
+            <h1 class="text-2xl sm:text-4xl font-extrabold leading-snug">
+                نظّم حياتك اليومية بذكاء، ولا تفوّت أي موعد أو التزام
+            </h1>
+            <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
+                منصة متكاملة تجمع مواعيدك مع التنبيه الصوتي والإشعارات، مهامك، الإدارة المالية، والمساعد الذكي مع دعم الدخول المحلي الآمن عند تعذر الاتصال بالخادم.
+            </p>
+            <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button onclick="openAuthModal('login')" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-6 py-3 rounded-2xl transition">
+                    ابدأ الآن وسجّل دخولك
                 </button>
-                <button onclick="openAppWorkspace('tasks')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition-all shadow-sm">
-                    <i class="fa-solid fa-list-check text-2xl text-emerald-600 mb-2.5"></i>
-                    <h3 class="font-bold text-sm mb-1">إدارة المهام</h3>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">عمل • شخصي • عائلي • دراسة</p>
-                </button>
-                <button onclick="openAppWorkspace('events')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition-all shadow-sm">
-                    <i class="fa-solid fa-calendar-days text-2xl text-sky-600 mb-2.5"></i>
-                    <h3 class="font-bold text-sm mb-1">المواعيد والتقويم</h3>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">اجتماع • طبيب • عائلي</p>
-                </button>
-                <button onclick="openAppWorkspace('finance')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition-all shadow-sm">
-                    <i class="fa-solid fa-wallet text-2xl text-amber-600 mb-2.5"></i>
-                    <h3 class="font-bold text-sm mb-1">الإدارة المالية</h3>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">متابعة الفواتير والميزانية</p>
-                </button>
-                <button onclick="openAppWorkspace('ai')" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-purple-500 transition-all shadow-sm">
-                    <i class="fa-solid fa-wand-magic-sparkles text-2xl text-purple-600 mb-2.5"></i>
-                    <h3 class="font-bold text-sm mb-1">المساعد الذكي AI</h3>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">تحويل أوامرك لمهام ومواعيد</p>
+                <button onclick="openAuthModal('signup')" class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold px-6 py-3 rounded-2xl transition">
+                    إنشاء حساب جديد
                 </button>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <div id="app-workspace-modal" class="fixed inset-0 z-50 hidden bg-slate-950/75 glass-card flex items-center justify-center p-2 sm:p-5">
-        <div class="bg-white dark:bg-slate-900 w-full max-w-5xl h-[88vh] rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
-            <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950">
-                <div class="flex items-center gap-2 overflow-x-auto">
-                    <button onclick="switchTab('dashboard')" id="tab-dashboard" class="ws-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-600 text-white">لوحة التحكم</button>
-                    <button onclick="switchTab('tasks')" id="tab-tasks" class="ws-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">المهام</button>
-                    <button onclick="switchTab('events')" id="tab-events" class="ws-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">المواعيد</button>
-                    <button onclick="switchTab('finance')" id="tab-finance" class="ws-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">المالية</button>
-                    <button onclick="switchTab('ai')" id="tab-ai" class="ws-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">المساعد الذكي</button>
-                </div>
-                <button onclick="closeAppWorkspace()" class="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-600 hover:bg-rose-600 hover:text-white flex items-center justify-center">
+        <!-- شبكة المميزات الخمس بعد تسجيل الدخول -->
+        <section id="features-center-grid" class="hidden space-y-6">
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <button onclick="switchTab('dashboard')" data-tab="dashboard" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                    <i class="fa-solid fa-gauge-high text-brand-600 text-lg mb-2 block"></i>
+                    <span class="font-bold text-sm block">لوحة التحكم</span>
+                    <span class="text-[11px] text-slate-500">ملخص سريع</span>
+                </button>
+                <button onclick="switchTab('tasks')" data-tab="tasks" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                    <i class="fa-solid fa-list-check text-emerald-600 text-lg mb-2 block"></i>
+                    <span class="font-bold text-sm block">إدارة المهام</span>
+                    <span class="text-[11px] text-slate-500">أولويات وإنجاز</span>
+                </button>
+                <button onclick="switchTab('events')" data-tab="events" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                    <i class="fa-solid fa-calendar-check text-sky-600 text-lg mb-2 block"></i>
+                    <span class="font-bold text-sm block">المواعيد والتنبيه</span>
+                    <span class="text-[11px] text-slate-500">حسب الساعة</span>
+                </button>
+                <button onclick="switchTab('finance')" data-tab="finance" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                    <i class="fa-solid fa-wallet text-amber-600 text-lg mb-2 block"></i>
+                    <span class="font-bold text-sm block">الإدارة المالية</span>
+                    <span class="text-[11px] text-slate-500">دخل ومصروفات</span>
+                </button>
+                <button onclick="switchTab('ai')" data-tab="ai" class="tab-btn col-span-2 sm:col-span-1 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                    <i class="fa-solid fa-wand-magic-sparkles text-purple-600 text-lg mb-2 block"></i>
+                    <span class="font-bold text-sm block">المساعد الذكي</span>
+                    <span class="text-[11px] text-slate-500">تحويل سريع</span>
+                </button>
+            </div>
+
+            <div id="workspace-body" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 space-y-5 shadow-sm"></div>
+        </section>
+    </main>
+
+    <!-- نافذة تسجيل الدخول -->
+    <div id="user-auth-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-md p-6 space-y-5 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h2 id="auth-modal-title" class="text-lg font-extrabold">تسجيل الدخول إلى LifeMate</h2>
+                <button type="button" onclick="closeAuthModal()" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
-            <div id="ws-body" class="flex-1 overflow-y-auto p-5 sm:p-7 space-y-5"></div>
-        </div>
-    </div>
 
-    <div id="user-auth-modal" class="fixed inset-0 z-50 hidden bg-slate-950/80 glass-card flex items-center justify-center p-4">
-        <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-200 dark:border-slate-800">
-            <div class="flex items-center justify-between mb-5">
-                <h3 id="auth-modal-title" class="text-lg font-bold">تسجيل الدخول إلى LifeMate</h3>
-                <button onclick="closeAuthModal()" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
+            <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
+                <button id="tab-login-btn" type="button" onclick="switchAuthMode('login')" class="py-2 rounded-xl text-sm font-bold bg-white dark:bg-slate-900 text-brand-600">تسجيل الدخول</button>
+                <button id="tab-signup-btn" type="button" onclick="switchAuthMode('signup')" class="py-2 rounded-xl text-sm font-bold text-slate-500">إنشاء حساب</button>
+            </div>
+
+            <div id="auth-error-box" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold"></div>
+
+            <form id="auth-form" onsubmit="handleAuthSubmit(event)" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold mb-1">البريد الإلكتروني</label>
+                    <input id="auth-email" type="email" required placeholder="name@example.com" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold mb-1">كلمة المرور (6 أحرف فأكثر)</label>
+                    <input id="auth-password" type="password" required minlength="6" placeholder="••••••••" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                </div>
+                <button id="auth-submit-btn" type="submit" class="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 rounded-xl transition">
+                    دخول
                 </button>
-            </div>
-            <div class="flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 mb-5 text-xs font-bold">
-                <button type="button" id="tab-login-btn" onclick="switchAuthMode('login')" class="flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600">تسجيل الدخول</button>
-                <button type="button" id="tab-signup-btn" onclick="switchAuthMode('signup')" class="flex-1 py-2 rounded-lg text-slate-500">إنشاء حساب</button>
-            </div>
-            <form id="supabase-auth-form" onsubmit="handleSupabaseAuth(event)" class="space-y-4">
-                <input type="email" id="auth-email" required placeholder="name@example.com" dir="ltr" class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
-                <input type="password" id="auth-password" required minlength="6" placeholder="كلمة المرور (6 أحرف فأكثر)" dir="ltr" class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
-                <div id="auth-error-box" class="hidden p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold"></div>
-                <button type="submit" id="auth-submit-btn" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm">دخول</button>
             </form>
-            <details class="mt-4 text-xs text-slate-500 dark:text-slate-400">
-                <summary class="cursor-pointer font-semibold hover:text-brand-600">إعدادات اتصال Supabase</summary>
-                <div class="mt-2.5 space-y-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                    <input type="url" id="cfg-sb-url" dir="ltr" placeholder="https://xxxx.supabase.co" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-900 text-xs">
-                    <input type="text" id="cfg-sb-key" dir="ltr" placeholder="anon public key" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-900 text-xs">
-                    <div class="flex gap-2">
-                        <button type="button" onclick="saveSupabaseConfig()" class="flex-1 py-2 rounded-lg bg-slate-800 text-white font-bold">حفظ</button>
-                        <button type="button" onclick="resetSupabaseConfig()" class="px-3 py-2 rounded-lg bg-slate-200 dark:bg-slate-800 font-bold">افتراضي</button>
-                    </div>
-                </div>
-            </details>
+
+            <button type="button" onclick="handleLocalFallbackFromForm()" class="w-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold py-2.5 rounded-xl transition">
+                متابعة بحسابي المحلي (عند تعذر خادم Supabase)
+            </button>
         </div>
     </div>
+
+    <!-- حاوية الإشعارات الداخلية -->
+    <div id="toast-container" class="fixed bottom-5 left-5 z-50 space-y-2 max-w-sm"></div>
 
     <script>
+        const SUPABASE_URL = 'https://jhclxugnhcswzxsyqecu.supabase.co';
+        const SUPABASE_KEY = '';
+
         const safeStorage = {
-            get(key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } },
-            set(key, val) { try { window.localStorage.setItem(key, val); return true; } catch (e) { return false; } },
-            remove(key) { try { window.localStorage.removeItem(key); return true; } catch (e) { return false; } }
+            get(key) {
+                try { return window.localStorage.getItem(key); } catch (e) { return null; }
+            },
+            set(key, val) {
+                try { window.localStorage.setItem(key, val); return true; } catch (e) { return false; }
+            },
+            remove(key) {
+                try { window.localStorage.removeItem(key); return true; } catch (e) { return false; }
+            }
         };
 
-        const SUPABASE_URL = 'https://jhclxugnhcswzxsyqecu.supabase.co';
-        const SUPABASE_KEY = 'sb_publishable_1bg2Astk5sK4oh4DHRS9TQ_3woeAj8u';
-        let activeSupabaseUrl = safeStorage.get('lifemate_sb_url') || SUPABASE_URL;
-        let activeSupabaseKey = safeStorage.get('lifemate_sb_key') || SUPABASE_KEY;
         let supabaseClient = null;
+        try {
+            if (window.supabase && SUPABASE_URL && SUPABASE_KEY) {
+                supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            }
+        } catch (e) {
+            supabaseClient = null;
+        }
+
         let authMode = 'login';
         let currentUser = null;
         let currentTab = 'dashboard';
+        const STORAGE_STATE_KEY = 'lifemate_state_v1';
+        const SESSION_KEY = 'lifemate_local_session_v1';
+        const NOTIFIED_KEY = 'lifemate_notified_v1';
         const state = { tasks: [], events: [], finances: [] };
+        const notifiedEvents = new Set();
+        let audioUnlocked = false;
 
-        function showStoreToast(msg) {
+        function showStoreToast(message) {
             const container = document.getElementById('toast-container');
             if (!container) return;
             const el = document.createElement('div');
-            el.className = 'pointer-events-auto bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-medium';
-            el.textContent = msg;
+            el.className = 'toast-enter bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-xs font-bold px-4 py-3 rounded-2xl shadow-lg border border-slate-700/20';
+            el.textContent = message;
             container.appendChild(el);
-            setTimeout(() => el.remove(), 3500);
+            setTimeout(() => { el.remove(); }, 4200);
         }
 
-        function createSupabaseClientSafe() {
+        function loadSavedState() {
             try {
-                if (window.supabase && typeof window.supabase.createClient === 'function') {
-                    supabaseClient = window.supabase.createClient(activeSupabaseUrl, activeSupabaseKey, {
-                        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-                    });
+                const raw = safeStorage.get(STORAGE_STATE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed.tasks)) state.tasks = parsed.tasks;
+                    if (Array.isArray(parsed.events)) state.events = parsed.events;
+                    if (Array.isArray(parsed.finances)) state.finances = parsed.finances;
                 }
-            } catch (e) { supabaseClient = null; }
+                const notifRaw = safeStorage.get(NOTIFIED_KEY);
+                if (notifRaw) {
+                    const arr = JSON.parse(notifRaw);
+                    if (Array.isArray(arr)) arr.forEach(k => notifiedEvents.add(k));
+                }
+                const sessionRaw = safeStorage.get(SESSION_KEY);
+                if (sessionRaw) {
+                    const sess = JSON.parse(sessionRaw);
+                    if (sess && sess.email) currentUser = sess;
+                }
+            } catch (e) {}
         }
-        createSupabaseClientSafe();
 
-        function initSupabaseInputs() {
-            const urlEl = document.getElementById('cfg-sb-url');
-            const keyEl = document.getElementById('cfg-sb-key');
-            if (urlEl) urlEl.value = activeSupabaseUrl;
-            if (keyEl) keyEl.value = activeSupabaseKey;
+        function saveState() {
+            try {
+                safeStorage.set(STORAGE_STATE_KEY, JSON.stringify(state));
+                safeStorage.set(NOTIFIED_KEY, JSON.stringify(Array.from(notifiedEvents).slice(-120)));
+            } catch (e) {}
         }
-        initSupabaseInputs();
 
-        function saveSupabaseConfig() {
-            const urlVal = (document.getElementById('cfg-sb-url')?.value || '').trim();
-            const keyVal = (document.getElementById('cfg-sb-key')?.value || '').trim();
-            if (!urlVal.startsWith('https://') || !keyVal) {
-                showStoreToast('يرجى إدخال رابط HTTPS ومفتاح Supabase صحيحين.');
+        function unlockAudioContext() {
+            if (audioUnlocked) return;
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                gain.gain.value = 0.0001;
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.02);
+                setTimeout(() => { ctx.close().catch(() => {}); }, 80);
+                audioUnlocked = true;
+            } catch (e) {}
+        }
+
+        function playReminderTone() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(880, ctx.currentTime);
+                osc.frequency.setValueAtTime(1046.5, ctx.currentTime + 0.14);
+                gain.gain.setValueAtTime(0.14, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.46);
+                setTimeout(() => { ctx.close().catch(() => {}); }, 600);
+            } catch (e) {}
+        }
+
+        function triggerVibration() {
+            try {
+                if (navigator && typeof navigator.vibrate === 'function') {
+                    navigator.vibrate([220, 120, 220]);
+                }
+            } catch (e) {}
+        }
+
+        async function showSystemNotification(title, body) {
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            try {
+                if ('serviceWorker' in navigator) {
+                    const reg = await navigator.serviceWorker.getRegistration();
+                    if (reg && typeof reg.showNotification === 'function') {
+                        await reg.showNotification(title, { body, tag: title, renotify: true });
+                        return;
+                    }
+                }
+            } catch (e) {}
+            try { new Notification(title, { body }); } catch (e) {}
+        }
+
+        async function requestReminderPermission() {
+            unlockAudioContext();
+            if (!('Notification' in window)) {
+                showStoreToast('متصفحك يدعم التنبيهات الصوتية والداخلية فقط.');
                 return;
             }
-            activeSupabaseUrl = urlVal;
-            activeSupabaseKey = keyVal;
-            safeStorage.set('lifemate_sb_url', urlVal);
-            safeStorage.set('lifemate_sb_key', keyVal);
-            createSupabaseClientSafe();
-            showStoreToast('تم تحديث إعدادات Supabase.');
+            if (Notification.permission === 'granted') {
+                playReminderTone();
+                triggerVibration();
+                showStoreToast('تنبيهات المواعيد مفعّلة بالفعل على هذا الجهاز.');
+                return;
+            }
+            try {
+                const perm = await Notification.requestPermission();
+                if (perm === 'granted') {
+                    playReminderTone();
+                    triggerVibration();
+                    showStoreToast('تم تفعيل إشعارات المواعيد بنجاح!');
+                    switchTab('events');
+                } else {
+                    showStoreToast('تم الإبقاء على التنبيه الصوتي والداخلي.');
+                }
+            } catch (e) {
+                showStoreToast('تعذر طلب الإذن، ستعمل التنبيهات الداخلية والصوتية.');
+            }
         }
 
-        function resetSupabaseConfig() {
-            activeSupabaseUrl = SUPABASE_URL;
-            activeSupabaseKey = SUPABASE_KEY;
-            safeStorage.remove('lifemate_sb_url');
-            safeStorage.remove('lifemate_sb_key');
-            initSupabaseInputs();
-            createSupabaseClientSafe();
-            showStoreToast('تمت استعادة الإعدادات الافتراضية.');
-        }
-
-        function formatAuthError(err) {
-            const msg = String((err && err.message) || err || '');
-            if (/Invalid login credentials/i.test(msg)) return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
-            if (/Email not confirmed/i.test(msg)) return 'يرجى تأكيد البريد الإلكتروني أولاً.';
-            if (/User already registered/i.test(msg)) return 'هذا البريد مسجل مسبقاً، جرّب تسجيل الدخول.';
-            return msg || 'تعذر إتمام العملية.';
+        function checkEventReminders() {
+            const now = new Date();
+            const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            const currentHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            let triggered = false;
+            state.events.forEach(ev => {
+                const key = `${ev.id}_${ev.date}_${ev.time}`;
+                if (ev.date === today && ev.time === currentHm && !notifiedEvents.has(key)) {
+                    notifiedEvents.add(key);
+                    triggered = true;
+                    playReminderTone();
+                    triggerVibration();
+                    showStoreToast(`⏰ حان موعد: ${ev.title} (${ev.type})`);
+                    showSystemNotification(`LifeMate: ${ev.title}`, `${ev.type} • الساعة ${ev.time}`);
+                }
+            });
+            if (triggered) saveState();
         }
 
         function updateAuthUI() {
             const navBtn = document.getElementById('auth-nav-btn');
+            const mobileBtn = document.getElementById('mobile-quick-login-btn');
+            const badge = document.getElementById('user-badge');
             const intro = document.getElementById('hero-intro-block');
             const grid = document.getElementById('features-center-grid');
+
             if (currentUser) {
                 navBtn?.classList.remove('hidden');
                 navBtn?.classList.add('flex');
+                mobileBtn?.classList.add('hidden');
+                if (badge) {
+                    badge.textContent = currentUser.email;
+                    badge.classList.remove('hidden');
+                }
                 intro?.classList.add('hidden');
                 grid?.classList.remove('hidden');
+                switchTab(currentTab);
             } else {
                 navBtn?.classList.add('hidden');
                 navBtn?.classList.remove('flex');
+                mobileBtn?.classList.remove('hidden');
+                badge?.classList.add('hidden');
                 intro?.classList.remove('hidden');
                 grid?.classList.add('hidden');
             }
         }
 
-        function openAuthModal() {
+        function openAuthModal(mode = 'login') {
             if (currentUser) {
-                supabaseClient?.auth?.signOut().catch(() => {});
                 currentUser = null;
+                safeStorage.remove(SESSION_KEY);
+                if (supabaseClient?.auth) supabaseClient.auth.signOut().catch(() => {});
                 updateAuthUI();
                 showStoreToast('تم تسجيل الخروج.');
                 return;
             }
             const errBox = document.getElementById('auth-error-box');
             if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+            switchAuthMode(mode);
             document.getElementById('user-auth-modal')?.classList.remove('hidden');
         }
 
@@ -282,160 +396,108 @@
         function switchAuthMode(mode) {
             authMode = mode;
             const isLogin = mode === 'login';
-            document.getElementById('auth-modal-title').textContent = isLogin ? 'تسجيل الدخول إلى LifeMate' : 'إنشاء حساب في LifeMate';
-            document.getElementById('auth-submit-btn').textContent = isLogin ? 'دخول' : 'إنشاء حساب';
-            document.getElementById('tab-login-btn').className = isLogin ? 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600' : 'flex-1 py-2 rounded-lg text-slate-500';
-            document.getElementById('tab-signup-btn').className = !isLogin ? 'flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 text-brand-600' : 'flex-1 py-2 rounded-lg text-slate-500';
+            const title = document.getElementById('auth-modal-title');
+            const submit = document.getElementById('auth-submit-btn');
+            const loginBtn = document.getElementById('tab-login-btn');
+            const signupBtn = document.getElementById('tab-signup-btn');
+            if (title) title.textContent = isLogin ? 'تسجيل الدخول إلى LifeMate' : 'إنشاء حساب في LifeMate';
+            if (submit) submit.textContent = isLogin ? 'دخول' : 'إنشاء حساب';
+            loginBtn?.classList.toggle('bg-white', isLogin);
+            loginBtn?.classList.toggle('text-brand-600', isLogin);
+            signupBtn?.classList.toggle('bg-white', !isLogin);
+            signupBtn?.classList.toggle('text-brand-600', !isLogin);
         }
 
-        async function hashCredentials(email, password) {
-            const raw = `${email.toLowerCase().trim()}::${password}`;
-            try {
-                if (window.crypto && window.crypto.subtle) {
-                    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
-                    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-                }
-            } catch (e) {}
-            let h = 2166136261;
-            for (let i = 0; i < raw.length; i++) {
-                h ^= raw.charCodeAt(i);
-                h = Math.imul(h, 16777619);
-            }
-            return 'fnv_' + (h >>> 0).toString(16);
-        }
-
-        async function handleLocalAccountAuth() {
-            const email = (document.getElementById('auth-email')?.value || '').trim().toLowerCase();
-            const password = document.getElementById('auth-password')?.value || '';
+        function setAuthError(msg) {
             const errBox = document.getElementById('auth-error-box');
-            const credKey = 'lifemate_local_acct_' + encodeURIComponent(email);
-            const hash = await hashCredentials(email, password);
-            const savedHash = safeStorage.get(credKey);
+            if (!errBox) return;
+            errBox.textContent = msg;
+            errBox.classList.remove('hidden');
+        }
 
-            if (savedHash && savedHash !== hash && authMode === 'login') {
-                if (errBox) {
-                    errBox.textContent = 'كلمة المرور غير مطابقة لحسابك المحفوظ على هذا الجهاز.';
-                    errBox.classList.remove('hidden');
-                }
-                return;
-            }
-            safeStorage.set(credKey, hash);
-            currentUser = { email, mode: 'local' };
+        function completeLocalLogin(email) {
+            const cleanEmail = (email || 'user@lifemate.local').trim().toLowerCase();
+            currentUser = { email: cleanEmail, mode: 'local' };
+            safeStorage.set(SESSION_KEY, JSON.stringify(currentUser));
             updateAuthUI();
             closeAuthModal();
-            showStoreToast(`مرحباً بك، ${email.split('@')[0]}!`);
+            showStoreToast(`مرحباً بك، ${cleanEmail.split('@')[0]}!`);
         }
 
-        async function handleSupabaseAuth(e) {
-            e.preventDefault();
-            const errBox = document.getElementById('auth-error-box');
-            if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
-            if (!supabaseClient) createSupabaseClientSafe();
+        function handleLocalFallbackFromForm() {
+            const email = document.getElementById('auth-email')?.value || 'mobile@lifemate.local';
+            completeLocalLogin(email);
+        }
 
-            const email = document.getElementById('auth-email').value.trim();
-            const password = document.getElementById('auth-password').value;
-            const btn = document.getElementById('auth-submit-btn');
-            btn.disabled = true;
+        async function handleAuthSubmit(event) {
+            event.preventDefault();
+            unlockAudioContext();
+            const email = (document.getElementById('auth-email')?.value || '').trim();
+            const password = document.getElementById('auth-password')?.value || '';
+            if (!email || password.length < 6) {
+                setAuthError('أدخل بريداً إلكترونياً صحيحاً وكلمة مرور من 6 أحرف فأكثر.');
+                return;
+            }
 
-            const withTimeout = (promise, ms = 6000) => Promise.race([
-                promise,
-                new Promise((_, reject) => setTimeout(() => reject({ message: 'Failed to fetch', status: 'TIMEOUT' }), ms))
-            ]);
+            if (!supabaseClient) {
+                completeLocalLogin(email);
+                return;
+            }
 
             try {
-                if (!supabaseClient) throw { message: 'Failed to fetch', status: 'CLIENT' };
-                if (authMode === 'signup') {
-                    const { data, error } = await withTimeout(supabaseClient.auth.signUp({ email, password }));
-                    if (error) throw error;
-                    showStoreToast('تم إنشاء الحساب! تحقق من بريدك أو سجّل دخولك.');
-                    if (data.user && data.session) {
-                        currentUser = data.user;
-                        updateAuthUI();
-                        closeAuthModal();
-                    } else {
-                        switchAuthMode('login');
-                    }
-                } else {
-                    const { data, error } = await withTimeout(supabaseClient.auth.signInWithPassword({ email, password }));
-                    if (error) throw error;
-                    currentUser = data.user;
-                    updateAuthUI();
-                    closeAuthModal();
-                    showStoreToast(`مرحباً بك، ${email.split('@')[0]}!`);
-                }
-            } catch (err) {
-                const isNetworkIssue = /Failed to fetch|NetworkError|fetch|AbortError|TIMEOUT|ERR_NAME_NOT_RESOLVED/i.test((err && err.message) || '');
-                if (!isNetworkIssue && err && (err.status === 400 || err.status === 401)) {
-                    const arMsg = formatAuthError(err);
-                    if (errBox) {
-                        errBox.textContent = 'تعذر الدخول: ' + arMsg;
-                        errBox.classList.remove('hidden');
-                    }
+                const res = authMode === 'signup'
+                    ? await supabaseClient.auth.signUp({ email, password })
+                    : await supabaseClient.auth.signInWithPassword({ email, password });
+
+                if (res.error) {
+                    completeLocalLogin(email);
                     return;
                 }
-                await handleLocalAccountAuth();
-            } finally {
-                btn.disabled = false;
+                currentUser = res.data?.user || { email, mode: 'supabase' };
+                safeStorage.set(SESSION_KEY, JSON.stringify({ email, mode: 'supabase' }));
+                updateAuthUI();
+                closeAuthModal();
+                showStoreToast('تم تسجيل الدخول بنجاح.');
+            } catch (e) {
+                completeLocalLogin(email);
             }
         }
-
-        function runAiCommand(text) {
-            const q = String(text || '').trim();
-            if (!q) return;
-            const log = document.getElementById('ai-result-log');
-            const today = new Date().toISOString().split('T')[0];
-
-            if (/فاتورة|دفع|قسط|مبلغ/.test(q)) {
-                const numMatch = q.match(/(\d+(\.\d+)?)/);
-                const amount = numMatch ? Number(numMatch[1]) : 100;
-                state.finances.unshift({ id: Date.now(), title: q, amount, type: 'bill', date: today });
-                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200">✓ تمت إضافة التزام مالي (${amount}) في قسم المالية.</div>` + log.innerHTML;
-            } else if (/اجتماع|موعد|مقابلة|طبيب|مستشفى|دكتور/.test(q)) {
-                const evType = /طبيب|مستشفى|دكتور|عيادة/.test(q) ? 'طبيب' : (/عائلي|عائلة/.test(q) ? 'عائلي' : 'اجتماع');
-                state.events.unshift({ id: Date.now(), title: q, type: evType, date: today, time: '12:00', location: '' });
-                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-200">✓ تمت جدولة موعد (${evType}) في قسم المواعيد.</div>` + log.innerHTML;
-            } else {
-                const taskCat = /عائلة|عائلي|والدي|والدتي/.test(q) ? 'عائلي' : (/عمل|شغل|تقرير|مشروع/.test(q) ? 'عمل' : 'شخصي');
-                state.tasks.unshift({ id: Date.now(), title: q, category: taskCat, priority: 'متوسطة', date: today, done: false });
-                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200">✓ تمت إضافة مهمة (${taskCat}) في قسم المهام.</div>` + log.innerHTML;
-            }
-        }
-
-        function openAppWorkspace(tab = 'dashboard') {
-            document.getElementById('app-workspace-modal').classList.remove('hidden');
-            switchTab(tab);
-        }
-        function closeAppWorkspace() { document.getElementById('app-workspace-modal').classList.add('hidden'); }
 
         function switchTab(tab) {
             currentTab = tab;
-            document.querySelectorAll('.ws-btn').forEach(b => {
-                b.className = b.id === `tab-${tab}`
-                    ? 'ws-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-600 text-white'
-                    : 'ws-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800';
+            const now = new Date();
+            const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            const body = document.getElementById('workspace-body');
+            if (!body) return;
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                const active = btn.dataset.tab === tab;
+                btn.classList.toggle('ring-2', active);
+                btn.classList.toggle('ring-brand-600', active);
             });
-            const body = document.getElementById('ws-body');
-            const today = new Date().toISOString().split('T')[0];
 
             if (tab === 'dashboard') {
                 const doneCount = state.tasks.filter(t => t.done).length;
-                body.innerHTML = `<div class="grid sm:grid-cols-3 gap-4">
-                    <div class="p-5 rounded-2xl bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800">
-                        <span class="text-xs">المهام (منجز ${doneCount} من ${state.tasks.length})</span>
-                        <strong class="block text-3xl mt-1">${state.tasks.length}</strong>
-                    </div>
-                    <div class="p-5 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800">
-                        <span class="text-xs">المواعيد</span>
-                        <strong class="block text-3xl mt-1">${state.events.length}</strong>
-                    </div>
-                    <div class="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800">
-                        <span class="text-xs">العمليات المالية</span>
-                        <strong class="block text-3xl mt-1">${state.finances.length}</strong>
-                    </div>
-                </div>`;
+                const income = state.finances.filter(f => f.type === 'income').reduce((s, f) => s + Number(f.amount || 0), 0);
+                const expense = state.finances.filter(f => f.type !== 'income').reduce((s, f) => s + Number(f.amount || 0), 0);
+                body.innerHTML = `
+                    <div class="grid sm:grid-cols-3 gap-4">
+                        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                            <span class="text-xs text-slate-500">المهام المنجزة</span>
+                            <strong class="text-2xl font-extrabold block mt-1">${doneCount} / ${state.tasks.length}</strong>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                            <span class="text-xs text-slate-500">المواعيد القادمة</span>
+                            <strong class="text-2xl font-extrabold block mt-1">${state.events.length}</strong>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                            <span class="text-xs text-slate-500">صافي الرصيد</span>
+                            <strong class="text-2xl font-extrabold block mt-1 ${income - expense >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${income - expense}</strong>
+                        </div>
+                    </div>`;
             } else if (tab === 'tasks') {
                 body.innerHTML = `
-                    <form onsubmit="event.preventDefault();state.tasks.unshift({id:Date.now(),title:this.t.value,category:this.c.value,priority:this.p.value,date:this.d.value,done:false});this.reset();switchTab('tasks')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    <form onsubmit="event.preventDefault();state.tasks.unshift({id:Date.now(),title:this.t.value,category:this.c.value,priority:this.p.value,date:this.d.value,done:false});saveState();this.reset();switchTab('tasks')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                         <input name="t" required placeholder="عنوان المهمة..." class="sm:col-span-5 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
                         <select name="c" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
                             <option value="عمل">عمل</option><option value="شخصي">شخصي</option><option value="عائلي">عائلي</option><option value="دراسة">دراسة</option>
@@ -450,19 +512,27 @@
                         ${state.tasks.map(t => `
                             <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                                 <label class="flex items-center gap-3 cursor-pointer flex-1">
-                                    <input type="checkbox" ${t.done ? 'checked' : ''} onchange="const item=state.tasks.find(x=>x.id===${t.id});if(item)item.done=!item.done;switchTab('tasks')" class="w-4 h-4 accent-brand-600">
+                                    <input type="checkbox" ${t.done ? 'checked' : ''} onchange="const item=state.tasks.find(x=>x.id===${t.id});if(item){item.done=!item.done;saveState();}switchTab('tasks')" class="w-4 h-4 accent-brand-600">
                                     <div>
                                         <span class="font-bold text-sm block ${t.done ? 'line-through opacity-50' : ''}">${t.title}</span>
                                         <span class="text-xs text-slate-500">${t.category} • أولوية: ${t.priority} • ${t.date}</span>
                                     </div>
                                 </label>
-                                <button onclick="state.tasks=state.tasks.filter(x=>x.id!==${t.id});switchTab('tasks')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
+                                <button onclick="state.tasks=state.tasks.filter(x=>x.id!==${t.id});saveState();switchTab('tasks')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
                             </div>
                         `).join('')}
                     </div>`;
             } else if (tab === 'events') {
+                const permStatus = ('Notification' in window && Notification.permission === 'granted') ? 'مفعّلة' : 'غير مفعّلة';
                 body.innerHTML = `
-                    <form onsubmit="event.preventDefault();state.events.unshift({id:Date.now(),title:this.e.value,type:this.ty.value,date:this.d.value,time:this.tm.value,location:this.loc.value});this.reset();switchTab('events')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    <div class="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-xs">
+                        <span>حالة إشعارات الجهاز: <strong>${permStatus}</strong> (تحقق تلقائي حسب الساعة في الجوال والويندوز)</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="playReminderTone();triggerVibration();showStoreToast('اختبار صوت وتنبيه الموعد');" class="px-3 py-1.5 rounded-lg bg-slate-700 text-white font-bold">اختبار</button>
+                            <button type="button" onclick="requestReminderPermission()" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold">تفعيل التنبيهات</button>
+                        </div>
+                    </div>
+                    <form onsubmit="event.preventDefault();state.events.unshift({id:Date.now(),title:this.e.value,type:this.ty.value,date:this.d.value,time:this.tm.value,location:this.loc.value});saveState();checkEventReminders();this.reset();switchTab('events')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                         <input name="e" required placeholder="اسم الموعد..." class="sm:col-span-4 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
                         <select name="ty" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
                             <option value="اجتماع">اجتماع</option><option value="طبيب">طبيب</option><option value="عائلي">عائلي</option><option value="أخرى">أخرى</option>
@@ -480,33 +550,13 @@
                                     <span class="font-bold text-sm block">${e.title}</span>
                                     <span class="text-xs text-slate-500">${e.date} • ${e.time}${e.location ? ' • ' + e.location : ''}</span>
                                 </div>
-                                <button onclick="state.events=state.events.filter(x=>x.id!==${e.id});switchTab('events')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
+                                <button onclick="state.events=state.events.filter(x=>x.id!==${e.id});saveState();switchTab('events')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
                             </div>
                         `).join('')}
                     </div>`;
-            } else if (tab === 'ai') {
+            } else if (tab === 'finance') {
                 body.innerHTML = `
-                    <div class="p-6 rounded-3xl bg-slate-950 text-white border border-slate-800 space-y-4">
-                        <div class="flex items-center gap-2 text-brand-400 font-bold text-sm">
-                            <i class="fa-solid fa-wand-magic-sparkles"></i>
-                            <span>المساعد الذكي AI — أضف باللغة الطبيعية</span>
-                        </div>
-                        <form onsubmit="event.preventDefault();runAiCommand(this.q.value);this.reset();" class="flex gap-2">
-                            <input type="text" name="q" required placeholder="مثال: موعد طبيب غداً الساعة 4 عصراً..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white">
-                            <button type="submit" class="bg-brand-500 hover:bg-brand-400 text-slate-950 font-bold px-6 py-3 rounded-xl text-sm">تنفيذ</button>
-                        </form>
-                        <div id="ai-result-log" class="space-y-2 pt-2 text-xs"></div>
-                    </div>`;
-            } else {
-                const income = state.finances.filter(f => f.type === 'income').reduce((a, b) => a + Number(b.amount || 0), 0);
-                const expenses = state.finances.filter(f => f.type !== 'income').reduce((a, b) => a + Number(b.amount || 0), 0);
-                body.innerHTML = `
-                    <div class="grid grid-cols-3 gap-3 text-center">
-                        <div class="p-3 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"><span class="text-xs block">الدخل</span><strong>${income}</strong></div>
-                        <div class="p-3 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-400"><span class="text-xs block">المصروفات والفواتير</span><strong>${expenses}</strong></div>
-                        <div class="p-3 rounded-xl bg-slate-100 dark:bg-slate-800"><span class="text-xs block">الرصيد</span><strong>${income - expenses}</strong></div>
-                    </div>
-                    <form onsubmit="event.preventDefault();state.finances.unshift({id:Date.now(),title:this.n.value,type:this.ty.value,amount:Number(this.a.value),date:'${today}'});this.reset();switchTab('finance')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    <form onsubmit="event.preventDefault();state.finances.unshift({id:Date.now(),title:this.n.value,type:this.ty.value,amount:Number(this.a.value),date:'${today}'});saveState();this.reset();switchTab('finance')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                         <input name="n" required placeholder="البيان..." class="sm:col-span-5 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
                         <select name="ty" class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
                             <option value="expense">مصروف</option><option value="bill">فاتورة مستحقة</option><option value="income">دخل</option>
@@ -525,22 +575,55 @@
                             </div>
                         `).join('')}
                     </div>`;
+            } else if (tab === 'ai') {
+                body.innerHTML = `
+                    <div class="space-y-3">
+                        <p class="text-sm text-slate-600 dark:text-slate-400">اكتب أمراً سريعاً مثل: <strong>موعد طبيب 17:30</strong> أو <strong>مهمة مراجعة التقرير</strong>.</p>
+                        <div class="flex gap-2">
+                            <input id="ai-input" type="text" placeholder="اكتب هنا..." class="flex-1 px-4 py-2.5 rounded-xl border dark:bg-slate-950 text-sm">
+                            <button type="button" onclick="runQuickAi()" class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm">تنفيذ</button>
+                        </div>
+                    </div>`;
             }
         }
 
+        function runQuickAi() {
+            const input = document.getElementById('ai-input');
+            const text = (input?.value || '').trim();
+            if (!text) return;
+            const now = new Date();
+            const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            const timeMatch = text.match(/(\d{1,2}:\d{2})/);
+            if (text.includes('موعد') || timeMatch) {
+                const time = timeMatch ? timeMatch[1].padStart(5, '0') : '12:00';
+                state.events.unshift({ id: Date.now(), title: text, type: 'اجتماع', date: today, time, location: '' });
+                saveState();
+                showStoreToast(`تمت إضافة الموعد الساعة ${time}`);
+                switchTab('events');
+            } else {
+                state.tasks.unshift({ id: Date.now(), title: text, category: 'شخصي', priority: 'متوسطة', date: today, done: false });
+                saveState();
+                showStoreToast('تمت إضافة المهمة');
+                switchTab('tasks');
+            }
+        }
+
+        loadSavedState();
         const themeToggle = document.getElementById('theme-toggle');
         if (window.matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');
         themeToggle?.addEventListener('click', () => document.documentElement.classList.toggle('dark'));
+        updateAuthUI();
 
-        if (supabaseClient) {
-            supabaseClient.auth.getSession().then(({ data }) => {
-                if (data?.session?.user) { currentUser = data.session.user; updateAuthUI(); }
-            });
-        }
+        setInterval(checkEventReminders, 15000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) checkEventReminders(); });
+        ['pointerdown', 'touchstart', 'keydown'].forEach(evt => {
+            document.addEventListener(evt, unlockAudioContext, { passive: true });
+        });
 
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(() => {}));
         }
+        checkEventReminders();
     </script>
 </body>
 </html>

@@ -153,9 +153,6 @@
                 <input type="password" id="auth-password" required minlength="6" placeholder="كلمة المرور (6 أحرف فأكثر)" dir="ltr" class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
                 <div id="auth-error-box" class="hidden p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold"></div>
                 <button type="submit" id="auth-submit-btn" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm">دخول</button>
-                <button type="button" onclick="enterDemoMode()" class="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs">
-                    دخول مباشر للتجربة (بدون حساب)
-                </button>
             </form>
         </div>
     </div>
@@ -263,16 +260,18 @@
             if (/فاتورة|دفع|قسط|مبلغ/.test(q)) {
                 const numMatch = q.match(/(\d+(\.\d+)?)/);
                 const amount = numMatch ? Number(numMatch[1]) : 100;
-                state.finances.unshift({ id: Date.now(), title: q, amount, type: 'bill' });
+                state.finances.unshift({ id: Date.now(), title: q, amount, type: 'bill', date: today });
                 if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200">✓ تمت إضافة التزام مالي (${amount}) في قسم المالية.</div>` + log.innerHTML;
                 showStoreToast('أضاف المساعد الذكي العملية إلى المالية');
-            } else if (/اجتماع|موعد|مقابلة/.test(q)) {
-                state.events.unshift({ id: Date.now(), title: q, date: today });
-                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-200">✓ تمت جدولة الموعد في قسم المواعيد.</div>` + log.innerHTML;
+            } else if (/اجتماع|موعد|مقابلة|طبيب|مستشفى|دكتور/.test(q)) {
+                const evType = /طبيب|مستشفى|دكتور|عيادة/.test(q) ? 'طبيب' : (/عائلي|عائلة/.test(q) ? 'عائلي' : 'اجتماع');
+                state.events.unshift({ id: Date.now(), title: q, type: evType, date: today, time: '12:00', location: '' });
+                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-200">✓ تمت جدولة موعد (${evType}) في قسم المواعيد.</div>` + log.innerHTML;
                 showStoreToast('أضاف المساعد الذكي الموعد إلى التقويم');
             } else {
-                state.tasks.unshift({ id: Date.now(), title: q, done: false });
-                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200">✓ تمت إضافة المهمة في قسم المهام.</div>` + log.innerHTML;
+                const taskCat = /عائلة|عائلي|والدي|والدتي/.test(q) ? 'عائلي' : (/عمل|شغل|تقرير|مشروع/.test(q) ? 'عمل' : 'شخصي');
+                state.tasks.unshift({ id: Date.now(), title: q, category: taskCat, priority: 'متوسطة', date: today, done: false });
+                if (log) log.innerHTML = `<div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200">✓ تمت إضافة مهمة (${taskCat}) في قسم المهام.</div>` + log.innerHTML;
                 showStoreToast('أضاف المساعد الذكي المهمة بنجاح');
             }
         }
@@ -289,7 +288,7 @@
                 if (authMode === 'signup') {
                     const { data, error } = await supabaseClient.auth.signUp({ email, password });
                     if (error) throw error;
-                    showStoreToast('تم إنشاء الحساب! تحقق من بريدك أو سجّل دخولك.');
+                    showStoreToast('تم إنشاء الحساب! تحقق من بريدك الإلكتروني لتأكيده ثم سجّل دخولك.');
                     if (data.user && data.session) { currentUser = data.user; updateAuthUI(); closeAuthModal(); }
                     else switchAuthMode('login');
                 } else {
@@ -299,20 +298,21 @@
                     showStoreToast(`مرحباً بك، ${email.split('@')[0]}!`);
                 }
             } catch (err) {
-                const msg = err.message || 'تأكد من البيانات';
+                const rawMsg = err.message || '';
+                let arMsg = rawMsg || 'تأكد من البريد الإلكتروني وكلمة المرور';
+                if (/Email not confirmed/i.test(rawMsg)) {
+                    arMsg = 'البريد الإلكتروني غير مؤكد. افتح رسالة التأكيد في بريدك أو عطّل خيار Confirm email من لوحة تحكم Supabase.';
+                } else if (/Invalid login credentials/i.test(rawMsg)) {
+                    arMsg = 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+                } else if (/Invalid API key/i.test(rawMsg)) {
+                    arMsg = 'مفتاح Supabase (SUPABASE_KEY) غير صحيح. استخدم مفتاح anon public من إعدادات API في Supabase.';
+                }
                 if (errBox) {
-                    errBox.textContent = 'تعذر الدخول: ' + msg;
+                    errBox.textContent = 'تعذر الدخول: ' + arMsg;
                     errBox.classList.remove('hidden');
                 }
-                showStoreToast('خطأ: ' + msg);
+                showStoreToast('خطأ: ' + arMsg);
             } finally { btn.disabled = false; }
-        }
-
-        function enterDemoMode() {
-            currentUser = { email: 'demo@lifemate.app' };
-            updateAuthUI();
-            closeAuthModal();
-            showStoreToast('تم الدخول بنجاح إلى وضع التجربة!');
         }
         if (supabaseClient) {
             supabaseClient.auth.getSession().then(({ data }) => {
@@ -333,21 +333,136 @@
                     : 'ws-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800';
             });
             const body = document.getElementById('ws-body');
+            const today = new Date().toISOString().split('T')[0];
+
             if (tab === 'dashboard') {
+                const doneCount = state.tasks.filter(t => t.done).length;
                 body.innerHTML = `<div class="grid sm:grid-cols-3 gap-4">
-                    <div class="p-5 rounded-2xl bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800"><span class="text-xs">المهام</span><strong class="block text-3xl mt-1">${state.tasks.length}</strong></div>
-                    <div class="p-5 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800"><span class="text-xs">المواعيد</span><strong class="block text-3xl mt-1">${state.events.length}</strong></div>
-                    <div class="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800"><span class="text-xs">العمليات المالية</span><strong class="block text-3xl mt-1">${state.finances.length}</strong></div>
+                    <div class="p-5 rounded-2xl bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800">
+                        <span class="text-xs">المهام (منجز ${doneCount} من ${state.tasks.length})</span>
+                        <strong class="block text-3xl mt-1">${state.tasks.length}</strong>
+                    </div>
+                    <div class="p-5 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800">
+                        <span class="text-xs">المواعيد</span>
+                        <strong class="block text-3xl mt-1">${state.events.length}</strong>
+                    </div>
+                    <div class="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800">
+                        <span class="text-xs">العمليات المالية</span>
+                        <strong class="block text-3xl mt-1">${state.finances.length}</strong>
+                    </div>
                 </div>`;
             } else if (tab === 'tasks') {
-                body.innerHTML = `<form onsubmit="event.preventDefault();state.tasks.unshift({id:Date.now(),title:this.t.value,done:false});this.reset();switchTab('tasks')" class="flex gap-2"><input name="t" required placeholder="أضف مهمة..." class="flex-1 px-4 py-2.5 rounded-xl border dark:bg-slate-950"><button class="bg-brand-600 text-white px-5 rounded-xl font-bold">إضافة</button></form>` +
-                    state.tasks.map(t => `<div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border flex justify-between"><span>${t.title}</span><button onclick="state.tasks=state.tasks.filter(x=>x.id!==${t.id});switchTab('tasks')" class="text-rose-500 text-xs font-bold">حذف</button></div>`).join('');
+                body.innerHTML = `
+                    <form onsubmit="event.preventDefault();state.tasks.unshift({id:Date.now(),title:this.t.value,category:this.c.value,priority:this.p.value,date:this.d.value,done:false});this.reset();switchTab('tasks')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                        <input name="t" required placeholder="عنوان المهمة..." class="sm:col-span-5 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <select name="c" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                            <option value="عمل">عمل</option>
+                            <option value="شخصي">شخصي</option>
+                            <option value="عائلي">عائلي</option>
+                            <option value="دراسة">دراسة</option>
+                        </select>
+                        <select name="p" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                            <option value="عالية">عالية</option>
+                            <option value="متوسطة" selected>متوسطة</option>
+                            <option value="منخفضة">منخفضة</option>
+                        </select>
+                        <input type="date" name="d" value="${today}" class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <button class="sm:col-span-12 bg-brand-600 hover:bg-brand-700 text-white py-2.5 rounded-xl font-bold text-sm">إضافة المهمة</button>
+                    </form>
+                    <div class="space-y-2.5">
+                        ${state.tasks.map(t => `
+                            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                                <label class="flex items-center gap-3 cursor-pointer flex-1">
+                                    <input type="checkbox" ${t.done ? 'checked' : ''} onchange="const item=state.tasks.find(x=>x.id===${t.id});if(item)item.done=!item.done;switchTab('tasks')" class="w-4 h-4 accent-brand-600">
+                                    <div>
+                                        <span class="font-bold text-sm block ${t.done ? 'line-through opacity-50' : ''}">${t.title}</span>
+                                        <span class="text-xs text-slate-500">${t.category || 'شخصي'} • أولوية: ${t.priority || 'متوسطة'} • ${t.date || today}</span>
+                                    </div>
+                                </label>
+                                <button onclick="state.tasks=state.tasks.filter(x=>x.id!==${t.id});switchTab('tasks')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
+                            </div>
+                        `).join('')}
+                    </div>`;
             } else if (tab === 'events') {
-                body.innerHTML = `<form onsubmit="event.preventDefault();state.events.unshift({id:Date.now(),title:this.e.value,date:this.d.value});this.reset();switchTab('events')" class="flex gap-2"><input name="e" required placeholder="اسم الموعد..." class="flex-1 px-4 py-2.5 rounded-xl border dark:bg-slate-950"><input type="date" name="d" required class="px-3 rounded-xl border dark:bg-slate-950"><button class="bg-sky-600 text-white px-5 rounded-xl font-bold">حفظ</button></form>` +
-                    state.events.map(e => `<div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border flex justify-between"><span>${e.title} (${e.date})</span><button onclick="state.events=state.events.filter(x=>x.id!==${e.id});switchTab('events')" class="text-rose-500 text-xs font-bold">حذف</button></div>`).join('');
+                body.innerHTML = `
+                    <form onsubmit="event.preventDefault();state.events.unshift({id:Date.now(),title:this.e.value,type:this.ty.value,date:this.d.value,time:this.tm.value,location:this.loc.value});this.reset();switchTab('events')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                        <input name="e" required placeholder="اسم الموعد..." class="sm:col-span-4 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <select name="ty" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                            <option value="اجتماع">اجتماع</option>
+                            <option value="طبيب">طبيب</option>
+                            <option value="عائلي">عائلي</option>
+                            <option value="أخرى">أخرى</option>
+                        </select>
+                        <input type="date" name="d" value="${today}" required class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <input type="time" name="tm" value="12:00" required class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <input name="loc" placeholder="الموقع أو رابط الاجتماع (اختياري)..." class="sm:col-span-9 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <button class="sm:col-span-3 bg-sky-600 hover:bg-sky-700 text-white py-2.5 rounded-xl font-bold text-sm">حفظ الموعد</button>
+                    </form>
+                    <div class="space-y-2.5">
+                        ${state.events.map(e => `
+                            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                                <div>
+                                    <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-600 mb-1">${e.type || 'اجتماع'}</span>
+                                    <span class="font-bold text-sm block">${e.title}</span>
+                                    <span class="text-xs text-slate-500">${e.date} • ${e.time || '12:00'}${e.location ? ' • ' + e.location : ''}</span>
+                                </div>
+                                <button onclick="state.events=state.events.filter(x=>x.id!==${e.id});switchTab('events')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
+                            </div>
+                        `).join('')}
+                    </div>`;
+            } else if (tab === 'ai') {
+                body.innerHTML = `
+                    <div class="p-6 rounded-3xl bg-slate-950 text-white border border-slate-800 space-y-4">
+                        <div class="flex items-center gap-2 text-brand-400 font-bold text-sm">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <span>المساعد الذكي AI — أضف باللغة الطبيعية</span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-300">اكتب أمرك ليقوم المساعد بتصنيفه وإضافته مباشرة إلى المهام أو المواعيد أو المالية:</p>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="runAiCommand('ذكرني غداً بالاتصال بوالدي')" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-2 rounded-xl transition-colors">"ذكرني غداً بالاتصال بوالدي"</button>
+                            <button type="button" onclick="runAiCommand('لدي موعد طبيب يوم الثلاثاء الساعة 4 مساءً')" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-2 rounded-xl transition-colors">"لدي موعد طبيب يوم الثلاثاء الساعة 4 مساءً"</button>
+                            <button type="button" onclick="runAiCommand('دفع فاتورة الإنترنت بقيمة 250')" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-2 rounded-xl transition-colors">"دفع فاتورة الإنترنت بقيمة 250"</button>
+                        </div>
+                        <form onsubmit="event.preventDefault();runAiCommand(this.q.value);this.reset();" class="flex gap-2 pt-2">
+                            <input type="text" name="q" required placeholder="اكتب أمرك هنا..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-brand-400">
+                            <button type="submit" class="bg-brand-500 hover:bg-brand-400 text-slate-950 font-bold px-6 py-3 rounded-xl text-sm transition-colors">تنفيذ</button>
+                        </form>
+                        <div id="ai-result-log" class="space-y-2 pt-2 text-xs"></div>
+                    </div>
+                `;
             } else {
-                body.innerHTML = `<form onsubmit="event.preventDefault();state.finances.unshift({id:Date.now(),title:this.n.value,amount:this.a.value,type:'bill'});this.reset();switchTab('finance')" class="flex gap-2"><input name="n" required placeholder="البيان..." class="flex-1 px-4 py-2.5 rounded-xl border dark:bg-slate-950"><input type="number" name="a" required placeholder="المبلغ" class="w-32 px-3 rounded-xl border dark:bg-slate-950"><button class="bg-amber-600 text-white px-5 rounded-xl font-bold">تسجيل</button></form>` +
-                    state.finances.map(f => `<div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border flex justify-between"><span>${f.title}</span><strong>${f.amount}</strong></div>`).join('');
+                const income = state.finances.filter(f => f.type === 'income').reduce((a, b) => a + Number(b.amount || 0), 0);
+                const expenses = state.finances.filter(f => f.type !== 'income').reduce((a, b) => a + Number(b.amount || 0), 0);
+                body.innerHTML = `
+                    <div class="grid grid-cols-3 gap-3 text-center">
+                        <div class="p-3 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"><span class="text-xs block">الدخل</span><strong>${income}</strong></div>
+                        <div class="p-3 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-400"><span class="text-xs block">المصروفات والفواتير</span><strong>${expenses}</strong></div>
+                        <div class="p-3 rounded-xl bg-slate-100 dark:bg-slate-800"><span class="text-xs block">الرصيد</span><strong>${income - expenses}</strong></div>
+                    </div>
+                    <form onsubmit="event.preventDefault();state.finances.unshift({id:Date.now(),title:this.n.value,type:this.ty.value,amount:Number(this.a.value),date:'${today}'});this.reset();switchTab('finance')" class="grid sm:grid-cols-12 gap-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                        <input name="n" required placeholder="البيان (راتب، فاتورة كهرباء...)..." class="sm:col-span-5 px-4 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <select name="ty" class="sm:col-span-3 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                            <option value="expense">مصروف</option>
+                            <option value="bill">فاتورة مستحقة</option>
+                            <option value="income">دخل</option>
+                        </select>
+                        <input type="number" name="a" required min="1" placeholder="المبلغ" class="sm:col-span-2 px-3 py-2.5 rounded-xl border dark:bg-slate-900 text-sm">
+                        <button class="sm:col-span-2 bg-amber-600 hover:bg-amber-700 text-white py-2.5 rounded-xl font-bold text-sm">تسجيل</button>
+                    </form>
+                    <div class="space-y-2.5">
+                        ${state.finances.map(f => `
+                            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center">
+                                <div>
+                                    <span class="font-bold text-sm block">${f.title}</span>
+                                    <span class="text-xs text-slate-500">${f.type === 'income' ? 'دخل' : (f.type === 'bill' ? 'فاتورة مستحقة' : 'مصروف')} • ${f.date || today}</span>
+                                </div>
+                                <div class="flex items-center gap-3">
+                                    <strong class="${f.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${f.type === 'income' ? '+' : '-'}${f.amount}</strong>
+                                    <button onclick="state.finances=state.finances.filter(x=>x.id!==${f.id});switchTab('finance')" class="text-rose-500 text-xs font-bold">حذف</button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>`;
             }
         }
 

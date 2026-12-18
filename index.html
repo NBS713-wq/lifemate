@@ -55,9 +55,9 @@
                     <i class="fa-solid fa-right-from-bracket"></i>
                     <span id="auth-nav-label">خروج</span>
                 </button>
-                <button id="mobile-quick-login-btn" onclick="openAuthModal()" class="flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition">
+                <button id="mobile-quick-login-btn" onclick="openAuthModal('login')" class="flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition">
                     <i class="fa-solid fa-right-to-bracket"></i>
-                    <span>دخول</span>
+                    <span>تسجيل الدخول</span>
                 </button>
                 <button id="theme-toggle" type="button" aria-label="تبديل المظهر" class="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-center">
                     <i class="fa-solid fa-moon dark:hidden"></i>
@@ -80,12 +80,9 @@
             <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
                 منصة متكاملة تجمع مواعيدك مع التنبيه الصوتي والإشعارات، مهامك، الإدارة المالية، والمساعد الذكي مع دعم الدخول المحلي الآمن عند تعذر الاتصال بالخادم.
             </p>
-            <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
-                <button onclick="openAuthModal('login')" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-6 py-3 rounded-2xl transition">
-                    ابدأ الآن وسجّل دخولك
-                </button>
-                <button onclick="openAuthModal('signup')" class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold px-6 py-3 rounded-2xl transition">
-                    إنشاء حساب جديد
+            <div class="flex items-center justify-center pt-2">
+                <button id="primary-cta-btn" type="button" onclick="openAuthModal('login')" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-7 py-3 rounded-2xl transition">
+                    تسجيل الدخول
                 </button>
             </div>
         </section>
@@ -134,9 +131,9 @@
                 </button>
             </div>
 
-            <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
+            <div class="grid grid-cols-1 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
                 <button id="tab-login-btn" type="button" onclick="switchAuthMode('login')" class="py-2 rounded-xl text-sm font-bold bg-white dark:bg-slate-900 text-brand-600">تسجيل الدخول</button>
-                <button id="tab-signup-btn" type="button" onclick="switchAuthMode('signup')" class="py-2 rounded-xl text-sm font-bold text-slate-500">إنشاء حساب</button>
+                <button id="tab-signup-btn" type="button" onclick="switchAuthMode('signup')" class="hidden py-2 rounded-xl text-sm font-bold text-slate-500">إنشاء حساب</button>
             </div>
 
             <div id="auth-error-box" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold"></div>
@@ -174,6 +171,15 @@
             'mailinator.com', 'tempmail.com', '10minutemail.com', 'guerrillamail.com',
             'yopmail.com', 'trashmail.com', 'getnada.com', 'sharklasers.com'
         ]);
+
+        function escapeHtml(val) {
+            return String(val ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
 
         function validateEmailStrict(rawEmail) {
             const email = String(rawEmail || '').trim().toLowerCase();
@@ -384,6 +390,7 @@
             const badge = document.getElementById('user-badge');
             const intro = document.getElementById('hero-intro-block');
             const grid = document.getElementById('features-center-grid');
+            const ctaBtn = document.getElementById('primary-cta-btn');
 
             if (currentUser) {
                 navBtn?.classList.remove('hidden');
@@ -395,7 +402,7 @@
                 }
                 intro?.classList.add('hidden');
                 grid?.classList.remove('hidden');
-                switchTab(currentTab);
+                switchTab(currentTab || 'dashboard');
             } else {
                 navBtn?.classList.add('hidden');
                 navBtn?.classList.remove('flex');
@@ -403,6 +410,10 @@
                 badge?.classList.add('hidden');
                 intro?.classList.remove('hidden');
                 grid?.classList.add('hidden');
+                if (ctaBtn) {
+                    ctaBtn.textContent = 'تسجيل الدخول';
+                    ctaBtn.onclick = () => openAuthModal('login');
+                }
             }
         }
 
@@ -417,7 +428,7 @@
             }
             const errBox = document.getElementById('auth-error-box');
             if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
-            switchAuthMode(mode);
+            switchAuthMode('login');
             document.getElementById('user-auth-modal')?.classList.remove('hidden');
         }
 
@@ -426,8 +437,8 @@
         }
 
         function switchAuthMode(mode) {
-            authMode = mode;
-            const isLogin = mode === 'login';
+            authMode = mode === 'signup' ? 'signup' : 'login';
+            const isLogin = authMode === 'login';
             const title = document.getElementById('auth-modal-title');
             const submit = document.getElementById('auth-submit-btn');
             const loginBtn = document.getElementById('tab-login-btn');
@@ -458,7 +469,7 @@
             safeStorage.set(SESSION_KEY, JSON.stringify(currentUser));
             updateAuthUI();
             closeAuthModal();
-            showStoreToast(`مرحباً بك، ${cleanEmail.split('@')[0]}!`);
+            showStoreToast(`مرحباً بك، ${cleanEmail}!`);
         }
 
         function handleLocalFallbackFromForm() {
@@ -502,8 +513,9 @@
                     setAuthError(res.error.message || 'تعذر التحقق من الحساب عبر الخادم.');
                     return;
                 }
-                currentUser = res.data?.user || { email, mode: 'supabase' };
-                safeStorage.set(SESSION_KEY, JSON.stringify({ email, mode: 'supabase' }));
+                const resolvedEmail = res.data?.user?.email || email;
+                currentUser = { email: resolvedEmail, mode: 'supabase' };
+                safeStorage.set(SESSION_KEY, JSON.stringify(currentUser));
                 updateAuthUI();
                 closeAuthModal();
                 showStoreToast('تم تسجيل الدخول بنجاح.');
@@ -563,8 +575,8 @@
                                 <label class="flex items-center gap-3 cursor-pointer flex-1">
                                     <input type="checkbox" ${t.done ? 'checked' : ''} onchange="const item=state.tasks.find(x=>x.id===${t.id});if(item){item.done=!item.done;saveState();}switchTab('tasks')" class="w-4 h-4 accent-brand-600">
                                     <div>
-                                        <span class="font-bold text-sm block ${t.done ? 'line-through opacity-50' : ''}">${t.title}</span>
-                                        <span class="text-xs text-slate-500">${t.category} • أولوية: ${t.priority} • ${t.date}</span>
+                                        <span class="font-bold text-sm block ${t.done ? 'line-through opacity-50' : ''}">${escapeHtml(t.title)}</span>
+                                        <span class="text-xs text-slate-500">${escapeHtml(t.category)} • أولوية: ${escapeHtml(t.priority)} • ${escapeHtml(t.date)}</span>
                                     </div>
                                 </label>
                                 <button onclick="state.tasks=state.tasks.filter(x=>x.id!==${t.id});saveState();switchTab('tasks')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
@@ -595,8 +607,8 @@
                         ${state.events.map(e => `
                             <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                                 <div>
-                                    <span class="font-bold text-sm block">${e.title}</span>
-                                    <span class="text-xs text-slate-500">${e.type} • ${e.date} • ${e.time}${e.location ? ' • ' + e.location : ''}</span>
+                                    <span class="font-bold text-sm block">${escapeHtml(e.title)}</span>
+                                    <span class="text-xs text-slate-500">${escapeHtml(e.type)} • ${escapeHtml(e.date)} • ${escapeHtml(e.time)}${e.location ? ' • ' + escapeHtml(e.location) : ''}</span>
                                 </div>
                                 <button onclick="state.events=state.events.filter(x=>x.id!==${e.id});saveState();switchTab('events')" class="text-rose-500 text-xs font-bold px-2">حذف</button>
                             </div>
@@ -617,8 +629,8 @@
                         ${state.finances.map(f => `
                             <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                                 <div>
-                                    <span class="font-bold text-sm block">${f.title}</span>
-                                    <span class="text-xs text-slate-500">${f.type === 'income' ? 'دخل' : 'مصروف'} • ${f.date}</span>
+                                    <span class="font-bold text-sm block">${escapeHtml(f.title)}</span>
+                                    <span class="text-xs text-slate-500">${f.type === 'income' ? 'دخل' : 'مصروف'} • ${escapeHtml(f.date)}</span>
                                 </div>
                                 <div class="flex items-center gap-3">
                                     <strong class="text-sm ${f.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${f.type === 'income' ? '+' : '-'}${Number(f.amount || 0)}</strong>

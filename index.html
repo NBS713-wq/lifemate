@@ -140,9 +140,9 @@
             <div id="auth-error-box" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold"></div>
 
             <form id="auth-form" onsubmit="handleAuthSubmit(event)" class="space-y-3.5">
-                <div>
+                <div id="name-field" class="hidden">
                     <label class="block text-xs font-bold mb-1">اسمك في التطبيق (للتنبيهات والترحيب)</label>
-                    <input id="auth-name" type="text" maxlength="40" placeholder="مثال: أبو صالح" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                    <input id="auth-name" type="text" maxlength="40" autocomplete="off" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
                 </div>
                 <div>
                     <label class="block text-xs font-bold mb-1">البريد الإلكتروني</label>
@@ -445,6 +445,7 @@
             const submitBtn = document.getElementById('auth-submit-btn');
             if (title) title.textContent = authMode === 'signup' ? 'إنشاء حساب جديد في LifeMate' : 'تسجيل الدخول إلى LifeMate';
             if (submitBtn) submitBtn.textContent = authMode === 'signup' ? 'إنشاء الحساب' : 'دخول';
+            document.getElementById('name-field')?.classList.toggle('hidden', authMode !== 'signup');
             setAuthError('');
         }
 
@@ -502,13 +503,16 @@
         }
 
         function updateDisplayName() {
-            const input = document.getElementById('profile-name-input');
-            const nextName = String(input?.value || '').trim();
-            if (!nextName) return showToast('اكتب الاسم الذي تريد استخدامه في التنبيهات', 'error');
-            currentUser = { ...(currentUser || {}), displayName: nextName };
-            safeStorage.set(STORAGE_KEYS.session, JSON.stringify(currentUser));
-            renderAuthState();
-            showToast(`تم تحديث اسم التنبيهات إلى: ${nextName}`, 'success');
+            openBox('تعديل الاسم', [{ name: 'fullName', value: getUserDisplayName() }], 'حفظ', async (v) => {
+                const nextName = v.fullName.trim();
+                if (!nextName) return false;
+                const { error } = await supabaseClient.auth.updateUser({ data: { full_name: nextName } });
+                if (error) { showToast('تعذر حفظ الاسم، تحقق من الإنترنت', 'error'); return false; }
+                currentUser = { ...currentUser, displayName: nextName };
+                safeStorage.set(STORAGE_KEYS.session, JSON.stringify(currentUser));
+                renderAuthState();
+                showToast('تم تعديل الاسم', 'success');
+            });
         }
 
         async function handleAuthSubmit(event) {
@@ -735,8 +739,7 @@
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <h3 class="font-extrabold text-lg">لوحة التحكم — أهلاً، ${displayName}</h3>
                             <div class="flex items-center gap-2">
-                                <input id="profile-name-input" type="text" maxlength="40" value="${displayName}" placeholder="اسم التنبيهات" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs">
-                                <button type="button" onclick="updateDisplayName()" class="bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl">حفظ الاسم</button>
+                                <button type="button" onclick="updateDisplayName()" class="bg-brand-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl">تعديل الاسم</button>
                             </div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -773,7 +776,7 @@
                     <div class="space-y-4">
                         <h3 class="font-extrabold text-lg">إدارة المهام</h3>
                         <form onsubmit="addTask(event)" class="flex flex-col sm:flex-row gap-2">
-                            <input id="task-title" type="text" required placeholder="اكتب مهمة جديدة..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                            <input id="task-title" autocomplete="off" type="text" required placeholder="اكتب مهمة جديدة..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
                             <select id="task-priority" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
                                 <option value="عالية">عالية</option>
                                 <option value="متوسطة" selected>متوسطة</option>
@@ -834,8 +837,8 @@
                         </div>
 
                         <form onsubmit="addEventItem(event)" class="grid grid-cols-1 sm:grid-cols-6 gap-2.5 bg-slate-50 dark:bg-slate-950/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-                            <input id="event-title" type="text" required placeholder="عنوان الموعد..." class="sm:col-span-3 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
-                            <input id="event-with" type="text" placeholder="مع من؟ (اختياري: د. محمد، المدير...)" class="sm:col-span-3 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+                            <input id="event-title" autocomplete="off" type="text" required placeholder="عنوان الموعد..." class="sm:col-span-3 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+                            <input id="event-with" autocomplete="off" type="text" placeholder="مع من؟ (اختياري)" class="sm:col-span-3 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
 
                             <select id="event-type" aria-label="نوع الموعد" class="sm:col-span-2 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-bold">
                                 <option value="عمل">عمل</option>
@@ -898,8 +901,8 @@
                                 <option value="income">دخل</option>
                                 <option value="expense" selected>مصروف</option>
                             </select>
-                            <input id="tx-amount" type="number" min="1" step="any" required placeholder="المبلغ" class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
-                            <input id="tx-note" type="text" placeholder="الوصف..." class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                            <input id="tx-amount" autocomplete="off" type="number" min="1" step="any" required placeholder="المبلغ" class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                            <input id="tx-note" autocomplete="off" type="text" placeholder="الوصف..." class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
                             <button type="submit" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-4 py-2.5 rounded-xl text-sm">إضافة</button>
                         </form>
                         <ul class="space-y-2">${items}</ul>
@@ -972,7 +975,7 @@
         box.className = 'fixed inset-0 z-[60] bg-slate-950/70 flex items-center justify-center p-4';
         box.innerHTML = `<form class="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-sm p-6 space-y-3">
             <h3 class="font-extrabold">${escapeHtml(title)}</h3>
-            ${fields.map((f) => `<input name="${f.name}" type="${f.type || 'text'}" value="${escapeHtml(f.value || '')}" placeholder="${f.hint || ''}" ${f.min ? `minlength="${f.min}"` : ''} required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 dark:bg-slate-950 text-sm">`).join('')}
+            ${fields.map((f) => `<input autocomplete="off" name="${f.name}" type="${f.type || 'text'}" value="${escapeHtml(f.value || '')}" placeholder="${f.hint || ''}" ${f.min ? `minlength="${f.min}"` : ''} required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 dark:bg-slate-950 text-sm">`).join('')}
             <button class="w-full bg-brand-600 text-white font-bold py-3 rounded-xl">${okText}</button>
             <button type="button" data-close class="w-full text-xs font-bold text-slate-500">إلغاء</button>
         </form>`;

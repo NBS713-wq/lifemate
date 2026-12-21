@@ -287,6 +287,7 @@
                 });
                 if (error) throw error;
                 safeStorage.set(key + '_synced', '1');
+                return true;
             } catch (e) {
                 console.warn('تعذرت المزامنة', e);
                 showToast('لم تُرفع التغييرات إلى السحابة، وهي محفوظة على الجهاز', 'error');
@@ -558,6 +559,11 @@
         }
 
         async function logoutUser() {
+            const key = getUserDataKey();
+            // ارفع ما عُدّل على الجهاز قبل مسحه
+            if (safeStorage.get(key + '_at') && !(await pushCloud(key))) {
+                return showToast('لم يتم الخروج: اتصل بالإنترنت لحفظ بياناتك أولاً', 'error');
+            }
             try {
                 if (supabaseClient && currentUser?.mode === 'supabase') {
                     await supabaseClient.auth.signOut();
@@ -565,6 +571,10 @@
             } catch (e) {}
             currentUser = null;
             safeStorage.remove(STORAGE_KEYS.session);
+            [key, key + '_at', key + '_synced'].forEach((k) => safeStorage.remove(k));
+            appData = { tasks: [], events: [], transactions: [] };
+            document.getElementById('workspace-body').innerHTML = '';
+            document.getElementById('auth-form').reset();
             renderAuthState();
             showToast('تم تسجيل الخروج', 'info');
         }

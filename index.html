@@ -174,12 +174,20 @@
 
         const STORAGE_KEYS = {
             theme: 'lifemate_theme',
-            session: 'lifemate_session'
+            session: 'lifemate_session',
+            dataPrefix: 'lifemate_data_'
         };
 
         let authMode = 'login';
         let currentUser = null;
         let activeTab = 'dashboard';
+        let alarmTimer = null;
+
+        let appData = {
+            tasks: [],
+            events: [],
+            transactions: []
+        };
 
         function escapeHtml(val) {
             return String(val ?? '')
@@ -192,26 +200,14 @@
 
         function validateEmailStrict(rawEmail) {
             const email = String(rawEmail || '').trim().toLowerCase();
-            if (!email) {
-                return { valid: false, message: 'يرجى إدخال البريد الإلكتروني.' };
-            }
-            if (/\s/.test(email) || email.includes('..')) {
-                return { valid: false, message: 'صيغة البريد الإلكتروني غير صحيحة.' };
-            }
+            if (!email) return { valid: false, message: 'يرجى إدخال البريد الإلكتروني.' };
+            if (/\s/.test(email) || email.includes('..')) return { valid: false, message: 'صيغة البريد الإلكتروني غير صحيحة.' };
             const parts = email.split('@');
-            if (parts.length !== 2) {
-                return { valid: false, message: 'اكتب بريداً إلكترونياً صحيحاً (مثال: name@gmail.com).' };
-            }
+            if (parts.length !== 2) return { valid: false, message: 'اكتب بريداً إلكترونياً صحيحاً (مثال: name@gmail.com).' };
             const [localPart, domain] = parts;
-            if (!/^[a-z0-9._%+-]{2,}$/.test(localPart)) {
-                return { valid: false, message: 'اسم المستخدم قبل @ غير صالح.' };
-            }
-            if (!/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(domain)) {
-                return { valid: false, message: 'نطاق البريد الإلكتروني غير صالح.' };
-            }
-            if (BLOCKED_EMAIL_DOMAINS.has(domain)) {
-                return { valid: false, message: 'البريد الوهمي أو المؤقت غير مسموح، استخدم بريداً حقيقياً.' };
-            }
+            if (!/^[a-z0-9._%+-]{2,}$/.test(localPart)) return { valid: false, message: 'اسم المستخدم قبل @ غير صالح.' };
+            if (!/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(domain)) return { valid: false, message: 'نطاق البريد الإلكتروني غير صالح.' };
+            if (BLOCKED_EMAIL_DOMAINS.has(domain)) return { valid: false, message: 'البريد الوهمي أو المؤقت غير مسموح، استخدم بريداً حقيقياً.' };
             return { valid: true, email };
         }
 
@@ -236,6 +232,33 @@
             console.warn('تعذر تهيئة Supabase، سيتم استخدام الوضع المحلي:', e);
         }
 
+        function getUserDataKey() {
+            const id = (currentUser?.email || 'guest').toLowerCase();
+            return STORAGE_KEYS.dataPrefix + id;
+        }
+
+        function loadUserData() {
+            const raw = safeStorage.get(getUserDataKey());
+            if (!raw) {
+                appData = { tasks: [], events: [], transactions: [] };
+                return;
+            }
+            try {
+                const parsed = JSON.parse(raw);
+                appData = {
+                    tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
+                    events: Array.isArray(parsed.events) ? parsed.events : [],
+                    transactions: Array.isArray(parsed.transactions) ? parsed.transactions : []
+                };
+            } catch (e) {
+                appData = { tasks: [], events: [], transactions: [] };
+            }
+        }
+
+        function saveUserData() {
+            safeStorage.set(getUserDataKey(), JSON.stringify(appData));
+        }
+
         function showToast(message, type = 'info') {
             const container = document.getElementById('toast-container');
             if (!container) return;
@@ -249,6 +272,49 @@
             el.textContent = message;
             container.appendChild(el);
             setTimeout(() => el.remove(), 3500);
+        }
+
+        function playBeepSound() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.value = 880;
+                gain.gain.value = 0.15;
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                setTimeout(() => { osc.stop(); ctx.close(); }, 450);
+            } catch (e) {}
+        }
+
+        function startEventAlarmChecker() {
+            if (alarmTimer) clearInterval(alarmTimer);
+            alarmTimer = setInterval(() => {
+                if (!currentUser || !appData.events.length) return;
+                const now = new Date();
+                const hh = String(now.getHours()).padStart(2, '0');
+                const mm = String(now.getMinutes()).padStart(2, '0');
+                const currentTime = `${hh}:${mm}`;
+                const today = now.toISOString().slice(0, 10);
+
+                let changed = false;
+                appData.events.forEach((ev) => {
+                    if (!ev.notified && ev.date === today && ev.time === currentTime) {
+                        ev.notified = true;
+                        changed = true;
+                        playBeepSound();
+                        showToast(`تنبيه موعد: ${ev.title} (${ev.time})`, 'info');
+                        if ('Notification' in window && Notification.permission === 'granted') {
+                            new Notification('LifeMate – تنبيه موعد', { body: ev.title });
+                        }
+                    }
+                });
+                if (changed) saveUserData();
+            }, 20000);
         }
 
         function applyTheme(theme) {
@@ -283,12 +349,8 @@
             authMode = mode === 'signup' ? 'signup' : 'login';
             const title = document.getElementById('auth-modal-title');
             const submitBtn = document.getElementById('auth-submit-btn');
-            if (title) {
-                title.textContent = authMode === 'signup' ? 'إنشاء حساب جديد في LifeMate' : 'تسجيل الدخول إلى LifeMate';
-            }
-            if (submitBtn) {
-                submitBtn.textContent = authMode === 'signup' ? 'إنشاء الحساب' : 'دخول';
-            }
+            if (title) title.textContent = authMode === 'signup' ? 'إنشاء حساب جديد في LifeMate' : 'تسجيل الدخول إلى LifeMate';
+            if (submitBtn) submitBtn.textContent = authMode === 'signup' ? 'إنشاء الحساب' : 'دخول';
             setAuthError('');
         }
 
@@ -312,6 +374,7 @@
             const quickLoginBtn = document.getElementById('mobile-quick-login-btn');
 
             if (currentUser) {
+                loadUserData();
                 hero?.classList.add('hidden');
                 grid?.classList.remove('hidden');
                 logoutBtn?.classList.remove('hidden');
@@ -350,22 +413,13 @@
             const emailInput = document.getElementById('auth-email');
             const passwordInput = document.getElementById('auth-password');
             const check = validateEmailStrict(emailInput?.value);
-            if (!check.valid) {
-                setAuthError(check.message);
-                return;
-            }
+            if (!check.valid) return setAuthError(check.message);
 
             const password = String(passwordInput?.value || '');
-            if (password.length < 6) {
-                setAuthError('كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
-                return;
-            }
+            if (password.length < 6) return setAuthError('كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
 
             if (!supabaseClient) {
-                completeLogin(
-                    { email: check.email, mode: 'local' },
-                    'مفتاح Supabase غير مضبوط؛ تم الدخول محلياً.'
-                );
+                completeLogin({ email: check.email, mode: 'local' }, 'مفتاح Supabase غير مضبوط؛ تم الدخول محلياً.');
                 return;
             }
 
@@ -377,13 +431,8 @@
                     ? await supabaseClient.auth.signUp({ email: check.email, password })
                     : await supabaseClient.auth.signInWithPassword({ email: check.email, password });
 
-                if (res.error) {
-                    setAuthError(res.error.message || 'تعذر إتمام المصادقة.');
-                    return;
-                }
-
-                const userEmail = res.data?.user?.email || check.email;
-                completeLogin({ email: userEmail, mode: 'supabase' }, 'تم تسجيل الدخول بنجاح');
+                if (res.error) return setAuthError(res.error.message || 'تعذر إتمام المصادقة.');
+                completeLogin({ email: res.data?.user?.email || check.email, mode: 'supabase' }, 'تم تسجيل الدخول بنجاح');
             } catch (err) {
                 setAuthError('حدث خطأ أثناء الاتصال بالخادم، يمكنك المتابعة بالحساب المحلي.');
             } finally {
@@ -393,8 +442,7 @@
 
         function handleLocalFallbackFromForm() {
             const rawEmail = document.getElementById('auth-email')?.value?.trim();
-            const email = rawEmail || 'local-user@lifemate.app';
-            completeLogin({ email, mode: 'local' }, 'تم الدخول بالحساب المحلي');
+            completeLogin({ email: rawEmail || 'local-user@lifemate.app', mode: 'local' }, 'تم الدخول بالحساب المحلي');
         }
 
         async function logoutUser() {
@@ -402,13 +450,99 @@
                 if (supabaseClient && currentUser?.mode === 'supabase') {
                     await supabaseClient.auth.signOut();
                 }
-            } catch (e) {
-                console.warn('خطأ أثناء تسجيل الخروج من Supabase:', e);
-            }
+            } catch (e) {}
             currentUser = null;
             safeStorage.remove(STORAGE_KEYS.session);
             renderAuthState();
             showToast('تم تسجيل الخروج', 'info');
+        }
+
+        function addTask(event) {
+            event.preventDefault();
+            const titleEl = document.getElementById('task-title');
+            const priorityEl = document.getElementById('task-priority');
+            const title = titleEl?.value.trim();
+            if (!title) return;
+
+            appData.tasks.unshift({
+                id: Date.now(),
+                title,
+                priority: priorityEl?.value || 'متوسطة',
+                done: false
+            });
+            saveUserData();
+            switchTab('tasks');
+            showToast('تمت إضافة المهمة', 'success');
+        }
+
+        function toggleTask(id) {
+            const t = appData.tasks.find((x) => x.id === id);
+            if (!t) return;
+            t.done = !t.done;
+            saveUserData();
+            switchTab('tasks');
+        }
+
+        function deleteTask(id) {
+            appData.tasks = appData.tasks.filter((x) => x.id !== id);
+            saveUserData();
+            switchTab('tasks');
+            showToast('تم حذف المهمة', 'info');
+        }
+
+        function addEventItem(event) {
+            event.preventDefault();
+            const title = document.getElementById('event-title')?.value.trim();
+            const date = document.getElementById('event-date')?.value;
+            const time = document.getElementById('event-time')?.value;
+            if (!title || !date || !time) return;
+
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission().catch(() => {});
+            }
+
+            appData.events.unshift({ id: Date.now(), title, date, time, notified: false });
+            saveUserData();
+            switchTab('events');
+            showToast('تمت إضافة الموعد وتفعيل التنبيه', 'success');
+        }
+
+        function deleteEventItem(id) {
+            appData.events = appData.events.filter((x) => x.id !== id);
+            saveUserData();
+            switchTab('events');
+        }
+
+        function addTransaction(event) {
+            event.preventDefault();
+            const type = document.getElementById('tx-type')?.value || 'expense';
+            const amount = Number(document.getElementById('tx-amount')?.value || 0);
+            const note = document.getElementById('tx-note')?.value.trim() || 'بدون وصف';
+            if (!amount || amount <= 0) return;
+
+            appData.transactions.unshift({ id: Date.now(), type, amount, note, date: new Date().toLocaleDateString('ar-EG') });
+            saveUserData();
+            switchTab('finance');
+            showToast('تم تسجيل العملية المالية', 'success');
+        }
+
+        function deleteTransaction(id) {
+            appData.transactions = appData.transactions.filter((x) => x.id !== id);
+            saveUserData();
+            switchTab('finance');
+        }
+
+        function convertAiNote() {
+            const text = document.getElementById('ai-input')?.value.trim();
+            if (!text) return showToast('اكتب ملاحظة أولاً', 'error');
+
+            const lines = text.split(/\n|،|,/).map((s) => s.trim()).filter(Boolean);
+            lines.forEach((line) => {
+                appData.tasks.unshift({ id: Date.now() + Math.random(), title: line, priority: 'عالية', done: false });
+            });
+            saveUserData();
+            showToast(`تم تحويل ${lines.length} عناصر إلى مهام`, 'success');
+            switchTab('tasks');
         }
 
         function switchTab(tabName) {
@@ -423,19 +557,154 @@
             const body = document.getElementById('workspace-body');
             if (!body) return;
 
-            const safeEmail = escapeHtml(currentUser?.email || '');
-            const templates = {
-                dashboard: `<h3 class="font-extrabold text-lg">لوحة التحكم</h3><p class="text-sm text-slate-500">مرحباً ${safeEmail} — ملخص المهام والمواعيد جاهز.</p>`,
-                tasks: `<h3 class="font-extrabold text-lg">إدارة المهام</h3><p class="text-sm text-slate-500">أضف مهامك اليومية ورتبها حسب الأولوية.</p>`,
-                events: `<h3 class="font-extrabold text-lg">المواعيد والتنبيه</h3><p class="text-sm text-slate-500">اضبط تنبيهاتك الصوتية حسب الساعة.</p>`,
-                finance: `<h3 class="font-extrabold text-lg">الإدارة المالية</h3><p class="text-sm text-slate-500">تابع دخلك ومصروفاتك اليومية.</p>`,
-                ai: `<h3 class="font-extrabold text-lg">المساعد الذكي</h3><p class="text-sm text-slate-500">حوّل ملاحظاتك السريعة إلى مهام ومواعيد.</p>`
-            };
-            body.innerHTML = templates[tabName] || templates.dashboard;
+            const doneTasks = appData.tasks.filter((t) => t.done).length;
+            const income = appData.transactions.filter((x) => x.type === 'income').reduce((s, x) => s + x.amount, 0);
+            const expense = appData.transactions.filter((x) => x.type === 'expense').reduce((s, x) => s + x.amount, 0);
+            const balance = income - expense;
+
+            if (tabName === 'dashboard') {
+                body.innerHTML = `
+                    <div class="space-y-4">
+                        <h3 class="font-extrabold text-lg">لوحة التحكم — ${escapeHtml(currentUser?.email || '')}</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
+                                <span class="text-xs text-slate-500 block">إنجاز المهام</span>
+                                <strong class="text-2xl font-extrabold">${doneTasks} / ${appData.tasks.length}</strong>
+                            </div>
+                            <div class="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/20">
+                                <span class="text-xs text-slate-500 block">المواعيد المسجلة</span>
+                                <strong class="text-2xl font-extrabold">${appData.events.length}</strong>
+                            </div>
+                            <div class="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20">
+                                <span class="text-xs text-slate-500 block">صافي الرصيد</span>
+                                <strong class="text-2xl font-extrabold">${balance.toLocaleString()}</strong>
+                            </div>
+                        </div>
+                    </div>`;
+                return;
+            }
+
+            if (tabName === 'tasks') {
+                const items = appData.tasks.map((t) => `
+                    <li class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <button type="button" onclick="toggleTask(${t.id})" class="flex items-center gap-3 text-right flex-1">
+                            <i class="fa-solid ${t.done ? 'fa-circle-check text-emerald-600' : 'fa-circle text-slate-400'}"></i>
+                            <span class="text-sm font-bold ${t.done ? 'line-through text-slate-400' : ''}">${escapeHtml(t.title)}</span>
+                            <span class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">${escapeHtml(t.priority)}</span>
+                        </button>
+                        <button type="button" onclick="deleteTask(${t.id})" class="text-rose-600 text-xs font-bold px-2 py-1">حذف</button>
+                    </li>`).join('') || '<p class="text-sm text-slate-500">لا توجد مهام بعد.</p>';
+
+                body.innerHTML = `
+                    <div class="space-y-4">
+                        <h3 class="font-extrabold text-lg">إدارة المهام</h3>
+                        <form onsubmit="addTask(event)" class="flex flex-col sm:flex-row gap-2">
+                            <input id="task-title" type="text" required placeholder="اكتب مهمة جديدة..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                            <select id="task-priority" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                                <option value="عالية">عالية</option>
+                                <option value="متوسطة" selected>متوسطة</option>
+                                <option value="منخفضة">منخفضة</option>
+                            </select>
+                            <button type="submit" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm">إضافة</button>
+                        </form>
+                        <ul class="space-y-2">${items}</ul>
+                    </div>`;
+                return;
+            }
+
+            if (tabName === 'events') {
+                const items = appData.events.map((ev) => `
+                    <li class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <div>
+                            <div class="text-sm font-bold">${escapeHtml(ev.title)}</div>
+                            <div class="text-xs text-slate-500">${escapeHtml(ev.date)} • ${escapeHtml(ev.time)} ${ev.notified ? '• تم التنبيه' : ''}</div>
+                        </div>
+                        <button type="button" onclick="deleteEventItem(${ev.id})" class="text-rose-600 text-xs font-bold px-2 py-1">حذف</button>
+                    </li>`).join('') || '<p class="text-sm text-slate-500">لا توجد مواعيد مجدولة.</p>';
+
+                body.innerHTML = `
+                    <div class="space-y-4">
+                        <h3 class="font-extrabold text-lg">المواعيد والتنبيه</h3>
+                        <form onsubmit="addEventItem(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                            <input id="event-title" type="text" required placeholder="عنوان الموعد..." class="sm:col-span-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                            <input id="event-date" type="date" required value="${new Date().toISOString().slice(0, 10)}" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                            <div class="flex gap-2">
+                                <input id="event-time" type="time" required class="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                                <button type="submit" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-4 py-2.5 rounded-xl text-sm">حفظ</button>
+                            </div>
+                        </form>
+                        <ul class="space-y-2">${items}</ul>
+                    </div>`;
+                return;
+            }
+
+            if (tabName === 'finance') {
+                const items = appData.transactions.map((tx) => `
+                    <li class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <div>
+                            <span class="text-sm font-bold">${escapeHtml(tx.note)}</span>
+                            <span class="text-xs text-slate-500 block">${escapeHtml(tx.date)}</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <strong class="text-sm ${tx.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${tx.type === 'income' ? '+' : '-'}${tx.amount.toLocaleString()}</strong>
+                            <button type="button" onclick="deleteTransaction(${tx.id})" class="text-slate-400 hover:text-rose-600 text-xs">حذف</button>
+                        </div>
+                    </li>`).join('') || '<p class="text-sm text-slate-500">لا توجد عمليات مالية بعد.</p>';
+
+                body.innerHTML = `
+                    <div class="space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-extrabold text-lg">الإدارة المالية</h3>
+                            <div class="text-xs font-bold flex gap-3">
+                                <span class="text-emerald-600">دخل: ${income.toLocaleString()}</span>
+                                <span class="text-rose-600">مصروف: ${expense.toLocaleString()}</span>
+                                <span>الرصيد: ${balance.toLocaleString()}</span>
+                            </div>
+                        </div>
+                        <form onsubmit="addTransaction(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                            <select id="tx-type" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                                <option value="income">دخل</option>
+                                <option value="expense" selected>مصروف</option>
+                            </select>
+                            <input id="tx-amount" type="number" min="1" step="any" required placeholder="المبلغ" class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                            <input id="tx-note" type="text" placeholder="الوصف..." class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                            <button type="submit" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-4 py-2.5 rounded-xl text-sm">إضافة</button>
+                        </form>
+                        <ul class="space-y-2">${items}</ul>
+                    </div>`;
+                return;
+            }
+
+            body.innerHTML = `
+                <div class="space-y-4">
+                    <h3 class="font-extrabold text-lg">المساعد الذكي — تحويل سريع</h3>
+                    <p class="text-xs text-slate-500">اكتب ملاحظاتك أو مهامك مفصولة بفاصلة أو سطر جديد وسيتم تحويلها إلى مهام تلقائياً.</p>
+                    <textarea id="ai-input" rows="4" placeholder="مثال: مراجعة التقرير، شراء مستلزمات، التواصل مع الفريق" class="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"></textarea>
+                    <button type="button" onclick="convertAiNote()" class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm">تحويل إلى مهام</button>
+                </div>`;
         }
+
+        Object.assign(window, {
+            openAuthModal,
+            closeAuthModal,
+            switchAuthMode,
+            handleAuthSubmit,
+            handleLocalFallbackFromForm,
+            logoutUser,
+            switchTab,
+            addTask,
+            toggleTask,
+            deleteTask,
+            addEventItem,
+            deleteEventItem,
+            addTransaction,
+            deleteTransaction,
+            convertAiNote
+        });
 
         document.addEventListener('DOMContentLoaded', () => {
             initTheme();
+            startEventAlarmChecker();
 
             const themeBtn = document.getElementById('theme-toggle');
             themeBtn?.addEventListener('click', () => {

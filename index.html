@@ -159,4 +159,300 @@
         </div>
     </div>
 
-    <!-- حاوية الإشعارات الداخلية
+    <!-- حاوية الإشعارات الداخلية -->
+    <div id="toast-container" class="fixed bottom-5 left-5 z-50 space-y-2 max-w-sm"></div>
+
+    <script>
+        const SUPABASE_URL = 'https://jhclxugnhcswzxsyqecu.supabase.co';
+        const SUPABASE_KEY = '';
+
+        const BLOCKED_EMAIL_DOMAINS = new Set([
+            'test.com', 'example.com', 'fake.com', 'email.com', 'invalid.com',
+            'mailinator.com', 'tempmail.com', '10minutemail.com', 'guerrillamail.com',
+            'yopmail.com', 'trashmail.com', 'getnada.com', 'sharklasers.com'
+        ]);
+
+        const STORAGE_KEYS = {
+            theme: 'lifemate_theme',
+            session: 'lifemate_session'
+        };
+
+        let authMode = 'login';
+        let currentUser = null;
+        let activeTab = 'dashboard';
+
+        function escapeHtml(val) {
+            return String(val ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function validateEmailStrict(rawEmail) {
+            const email = String(rawEmail || '').trim().toLowerCase();
+            if (!email) {
+                return { valid: false, message: 'يرجى إدخال البريد الإلكتروني.' };
+            }
+            if (/\s/.test(email) || email.includes('..')) {
+                return { valid: false, message: 'صيغة البريد الإلكتروني غير صحيحة.' };
+            }
+            const parts = email.split('@');
+            if (parts.length !== 2) {
+                return { valid: false, message: 'اكتب بريداً إلكترونياً صحيحاً (مثال: name@gmail.com).' };
+            }
+            const [localPart, domain] = parts;
+            if (!/^[a-z0-9._%+-]{2,}$/.test(localPart)) {
+                return { valid: false, message: 'اسم المستخدم قبل @ غير صالح.' };
+            }
+            if (!/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(domain)) {
+                return { valid: false, message: 'نطاق البريد الإلكتروني غير صالح.' };
+            }
+            if (BLOCKED_EMAIL_DOMAINS.has(domain)) {
+                return { valid: false, message: 'البريد الوهمي أو المؤقت غير مسموح، استخدم بريداً حقيقياً.' };
+            }
+            return { valid: true, email };
+        }
+
+        const safeStorage = {
+            get(key) {
+                try { return window.localStorage.getItem(key); } catch (e) { return null; }
+            },
+            set(key, val) {
+                try { window.localStorage.setItem(key, val); return true; } catch (e) { return false; }
+            },
+            remove(key) {
+                try { window.localStorage.removeItem(key); return true; } catch (e) { return false; }
+            }
+        };
+
+        let supabaseClient = null;
+        try {
+            if (window.supabase && SUPABASE_URL && SUPABASE_KEY) {
+                supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            }
+        } catch (e) {
+            console.warn('تعذر تهيئة Supabase، سيتم استخدام الوضع المحلي:', e);
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const colorMap = {
+                info: 'bg-slate-900 text-white border-slate-700',
+                success: 'bg-emerald-700 text-white border-emerald-600',
+                error: 'bg-rose-700 text-white border-rose-600'
+            };
+            const el = document.createElement('div');
+            el.className = `toast-enter px-4 py-3 rounded-2xl border text-xs font-bold shadow-lg ${colorMap[type] || colorMap.info}`;
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 3500);
+        }
+
+        function applyTheme(theme) {
+            const isDark = theme === 'dark';
+            document.documentElement.classList.toggle('dark', isDark);
+            safeStorage.set(STORAGE_KEYS.theme, isDark ? 'dark' : 'light');
+        }
+
+        function initTheme() {
+            const saved = safeStorage.get(STORAGE_KEYS.theme);
+            if (saved === 'dark' || saved === 'light') {
+                applyTheme(saved);
+            } else {
+                const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                applyTheme(prefersDark ? 'dark' : 'light');
+            }
+        }
+
+        function setAuthError(message) {
+            const box = document.getElementById('auth-error-box');
+            if (!box) return;
+            if (!message) {
+                box.textContent = '';
+                box.classList.add('hidden');
+                return;
+            }
+            box.textContent = message;
+            box.classList.remove('hidden');
+        }
+
+        function switchAuthMode(mode) {
+            authMode = mode === 'signup' ? 'signup' : 'login';
+            const title = document.getElementById('auth-modal-title');
+            const submitBtn = document.getElementById('auth-submit-btn');
+            if (title) {
+                title.textContent = authMode === 'signup' ? 'إنشاء حساب جديد في LifeMate' : 'تسجيل الدخول إلى LifeMate';
+            }
+            if (submitBtn) {
+                submitBtn.textContent = authMode === 'signup' ? 'إنشاء الحساب' : 'دخول';
+            }
+            setAuthError('');
+        }
+
+        function openAuthModal(mode = 'login') {
+            switchAuthMode(mode);
+            const modal = document.getElementById('user-auth-modal');
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeAuthModal() {
+            const modal = document.getElementById('user-auth-modal');
+            if (modal) modal.classList.add('hidden');
+            setAuthError('');
+        }
+
+        function renderAuthState() {
+            const hero = document.getElementById('hero-intro-block');
+            const grid = document.getElementById('features-center-grid');
+            const badge = document.getElementById('user-badge');
+            const logoutBtn = document.getElementById('auth-nav-btn');
+            const quickLoginBtn = document.getElementById('mobile-quick-login-btn');
+
+            if (currentUser) {
+                hero?.classList.add('hidden');
+                grid?.classList.remove('hidden');
+                logoutBtn?.classList.remove('hidden');
+                logoutBtn?.classList.add('inline-flex');
+                quickLoginBtn?.classList.add('hidden');
+                if (badge) {
+                    badge.textContent = currentUser.email || 'حساب محلي';
+                    badge.classList.remove('hidden');
+                }
+                switchTab(activeTab);
+            } else {
+                hero?.classList.remove('hidden');
+                grid?.classList.add('hidden');
+                logoutBtn?.classList.add('hidden');
+                logoutBtn?.classList.remove('inline-flex');
+                quickLoginBtn?.classList.remove('hidden');
+                if (badge) {
+                    badge.textContent = '';
+                    badge.classList.add('hidden');
+                }
+            }
+        }
+
+        function completeLogin(userObj, labelMessage) {
+            currentUser = userObj;
+            safeStorage.set(STORAGE_KEYS.session, JSON.stringify(userObj));
+            closeAuthModal();
+            renderAuthState();
+            showToast(labelMessage || 'تم تسجيل الدخول بنجاح', 'success');
+        }
+
+        async function handleAuthSubmit(event) {
+            event.preventDefault();
+            setAuthError('');
+
+            const emailInput = document.getElementById('auth-email');
+            const passwordInput = document.getElementById('auth-password');
+            const check = validateEmailStrict(emailInput?.value);
+            if (!check.valid) {
+                setAuthError(check.message);
+                return;
+            }
+
+            const password = String(passwordInput?.value || '');
+            if (password.length < 6) {
+                setAuthError('كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
+                return;
+            }
+
+            if (!supabaseClient) {
+                completeLogin(
+                    { email: check.email, mode: 'local' },
+                    'مفتاح Supabase غير مضبوط؛ تم الدخول محلياً.'
+                );
+                return;
+            }
+
+            const submitBtn = document.getElementById('auth-submit-btn');
+            if (submitBtn) submitBtn.disabled = true;
+
+            try {
+                const res = authMode === 'signup'
+                    ? await supabaseClient.auth.signUp({ email: check.email, password })
+                    : await supabaseClient.auth.signInWithPassword({ email: check.email, password });
+
+                if (res.error) {
+                    setAuthError(res.error.message || 'تعذر إتمام المصادقة.');
+                    return;
+                }
+
+                const userEmail = res.data?.user?.email || check.email;
+                completeLogin({ email: userEmail, mode: 'supabase' }, 'تم تسجيل الدخول بنجاح');
+            } catch (err) {
+                setAuthError('حدث خطأ أثناء الاتصال بالخادم، يمكنك المتابعة بالحساب المحلي.');
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        }
+
+        function handleLocalFallbackFromForm() {
+            const rawEmail = document.getElementById('auth-email')?.value?.trim();
+            const email = rawEmail || 'local-user@lifemate.app';
+            completeLogin({ email, mode: 'local' }, 'تم الدخول بالحساب المحلي');
+        }
+
+        async function logoutUser() {
+            try {
+                if (supabaseClient && currentUser?.mode === 'supabase') {
+                    await supabaseClient.auth.signOut();
+                }
+            } catch (e) {
+                console.warn('خطأ أثناء تسجيل الخروج من Supabase:', e);
+            }
+            currentUser = null;
+            safeStorage.remove(STORAGE_KEYS.session);
+            renderAuthState();
+            showToast('تم تسجيل الخروج', 'info');
+        }
+
+        function switchTab(tabName) {
+            activeTab = tabName;
+            document.querySelectorAll('.tab-btn').forEach((btn) => {
+                const isActive = btn.dataset.tab === tabName;
+                btn.classList.toggle('border-brand-600', isActive);
+                btn.classList.toggle('ring-2', isActive);
+                btn.classList.toggle('ring-brand-600/20', isActive);
+            });
+
+            const body = document.getElementById('workspace-body');
+            if (!body) return;
+
+            const safeEmail = escapeHtml(currentUser?.email || '');
+            const templates = {
+                dashboard: `<h3 class="font-extrabold text-lg">لوحة التحكم</h3><p class="text-sm text-slate-500">مرحباً ${safeEmail} — ملخص المهام والمواعيد جاهز.</p>`,
+                tasks: `<h3 class="font-extrabold text-lg">إدارة المهام</h3><p class="text-sm text-slate-500">أضف مهامك اليومية ورتبها حسب الأولوية.</p>`,
+                events: `<h3 class="font-extrabold text-lg">المواعيد والتنبيه</h3><p class="text-sm text-slate-500">اضبط تنبيهاتك الصوتية حسب الساعة.</p>`,
+                finance: `<h3 class="font-extrabold text-lg">الإدارة المالية</h3><p class="text-sm text-slate-500">تابع دخلك ومصروفاتك اليومية.</p>`,
+                ai: `<h3 class="font-extrabold text-lg">المساعد الذكي</h3><p class="text-sm text-slate-500">حوّل ملاحظاتك السريعة إلى مهام ومواعيد.</p>`
+            };
+            body.innerHTML = templates[tabName] || templates.dashboard;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+
+            const themeBtn = document.getElementById('theme-toggle');
+            themeBtn?.addEventListener('click', () => {
+                const nextTheme = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+                applyTheme(nextTheme);
+            });
+
+            const savedSession = safeStorage.get(STORAGE_KEYS.session);
+            if (savedSession) {
+                try {
+                    currentUser = JSON.parse(savedSession);
+                } catch (e) {
+                    currentUser = null;
+                }
+            }
+            renderAuthState();
+        });
+    </script>
+</body>
+</html>

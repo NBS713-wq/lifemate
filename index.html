@@ -264,7 +264,52 @@
         }
 
         function saveUserData() {
-            safeStorage.set(getUserDataKey(), JSON.stringify(appData));
+            const key = getUserDataKey();
+            safeStorage.set(key, JSON.stringify(appData));
+            safeStorage.set(key + '_at', String(Date.now()));
+            if (safeStorage.get(key + '_synced')) pushCloud(key);
+        }
+
+        async function pushCloud(key) {
+            try {
+                const { data: auth } = await supabaseClient.auth.getSession();
+                const user = auth?.session?.user;
+                if (!user || key !== getUserDataKey() || key !== STORAGE_KEYS.dataPrefix + user.email.toLowerCase()) return;
+                const { error } = await supabaseClient.from('user_data').upsert({
+                    user_id: user.id,
+                    data: appData,
+                    updated_at: Number(safeStorage.get(key + '_at')) || Date.now()
+                });
+                if (error) throw error;
+                safeStorage.set(key + '_synced', '1');
+            } catch (e) {
+                console.warn('تعذرت المزامنة', e);
+                showToast('لم تُرفع التغييرات إلى السحابة، وهي محفوظة على الجهاز', 'error');
+            }
+        }
+
+        async function syncCloud() {
+            if (!currentUser || !supabaseClient) return;
+            const key = getUserDataKey();
+            try {
+                const { data: row, error } = await supabaseClient.from('user_data').select('data, updated_at').maybeSingle();
+                if (error) throw error;
+                if (key !== getUserDataKey()) return;
+                const localAt = Number(safeStorage.get(key + '_at')) || 0;
+                const synced = safeStorage.get(key + '_synced');
+                if (row && (!synced || row.updated_at > localAt)) {
+                    safeStorage.set(key, JSON.stringify(row.data));
+                    safeStorage.set(key + '_at', String(row.updated_at));
+                    safeStorage.set(key + '_synced', '1');
+                    loadUserData();
+                    switchTab(activeTab);
+                } else if (!row || localAt > row.updated_at) {
+                    await pushCloud(key);
+                }
+            } catch (e) {
+                console.warn('تعذرت المزامنة', e);
+                showToast('تعذرت المزامنة مع السحابة', 'error');
+            }
         }
 
         function showToast(message, type = 'info') {
@@ -414,6 +459,7 @@
                     badge.classList.remove('hidden');
                 }
                 switchTab(activeTab);
+                syncCloud();
             } else {
                 hero?.classList.remove('hidden');
                 grid?.classList.add('hidden');
@@ -875,6 +921,11 @@
             themeBtn?.addEventListener('click', () => {
                 const nextTheme = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
                 applyTheme(nextTheme);
+            });
+
+            window.addEventListener('online', syncCloud);
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') syncCloud();
             });
 
             const savedSession = safeStorage.get(STORAGE_KEYS.session);

@@ -1,5 +1,5 @@
 // اسم الذاكرة المؤقتة لتطبيق LifeMate
-const CACHE_NAME = 'lifemate-pwa-v3';
+const CACHE_NAME = 'lifemate-pwa-v4';
 
 // الملفات الأساسية التي سيتم حفظها للعمل دون إنترنت
 const ASSETS_TO_CACHE = [
@@ -30,14 +30,26 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// اعتراض الطلبات والعودة للكاش عند انقطاع الإنترنت
+// الشبكة أولاً ثم الكاش عند انقطاع الإنترنت (لملفات الموقع فقط)
 self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      return cachedResponse || fetch(event.request).catch(() => caches.match('./index.html'));
-    })
+    fetch(req)
+      .then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
   );
 });
 
-
+// فتح التطبيق عند الضغط على الإشعار
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow('./'));
+});
 

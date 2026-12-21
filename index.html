@@ -52,11 +52,11 @@
 
             <div class="flex items-center gap-2">
                 <span id="user-badge" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-brand-600/10 text-brand-700 dark:text-brand-300"></span>
-                <button id="auth-nav-btn" onclick="openAuthModal()" class="hidden items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition">
+                <button id="auth-nav-btn" type="button" onclick="logoutUser()" class="hidden items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition">
                     <i class="fa-solid fa-right-from-bracket"></i>
                     <span id="auth-nav-label">خروج</span>
                 </button>
-                <button id="mobile-quick-login-btn" onclick="openAuthModal('login')" class="flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition">
+                <button id="mobile-quick-login-btn" type="button" onclick="openAuthModal('login')" class="flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition">
                     <i class="fa-solid fa-right-to-bracket"></i>
                     <span>تسجيل الدخول</span>
                 </button>
@@ -91,27 +91,27 @@
         <!-- شبكة المميزات الخمس بعد تسجيل الدخول -->
         <section id="features-center-grid" class="hidden space-y-6">
             <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <button onclick="switchTab('dashboard')" data-tab="dashboard" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                <button type="button" onclick="switchTab('dashboard')" data-tab="dashboard" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
                     <i class="fa-solid fa-gauge-high text-brand-600 text-lg mb-2 block"></i>
                     <span class="font-bold text-sm block">لوحة التحكم</span>
                     <span class="text-[11px] text-slate-500">ملخص سريع</span>
                 </button>
-                <button onclick="switchTab('tasks')" data-tab="tasks" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                <button type="button" onclick="switchTab('tasks')" data-tab="tasks" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
                     <i class="fa-solid fa-list-check text-emerald-600 text-lg mb-2 block"></i>
                     <span class="font-bold text-sm block">إدارة المهام</span>
                     <span class="text-[11px] text-slate-500">أولويات وإنجاز</span>
                 </button>
-                <button onclick="switchTab('events')" data-tab="events" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                <button type="button" onclick="switchTab('events')" data-tab="events" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
                     <i class="fa-solid fa-calendar-check text-sky-600 text-lg mb-2 block"></i>
                     <span class="font-bold text-sm block">المواعيد والتنبيه</span>
                     <span class="text-[11px] text-slate-500">حسب الساعة</span>
                 </button>
-                <button onclick="switchTab('finance')" data-tab="finance" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                <button type="button" onclick="switchTab('finance')" data-tab="finance" class="tab-btn p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
                     <i class="fa-solid fa-wallet text-amber-600 text-lg mb-2 block"></i>
                     <span class="font-bold text-sm block">الإدارة المالية</span>
                     <span class="text-[11px] text-slate-500">دخل ومصروفات</span>
                 </button>
-                <button onclick="switchTab('ai')" data-tab="ai" class="tab-btn col-span-2 sm:col-span-1 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
+                <button type="button" onclick="switchTab('ai')" data-tab="ai" class="tab-btn col-span-2 sm:col-span-1 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
                     <i class="fa-solid fa-wand-magic-sparkles text-purple-600 text-lg mb-2 block"></i>
                     <span class="font-bold text-sm block">المساعد الذكي</span>
                     <span class="text-[11px] text-slate-500">تحويل سريع</span>
@@ -159,67 +159,4 @@
         </div>
     </div>
 
-    <!-- حاوية الإشعارات الداخلية -->
-    <div id="toast-container" class="fixed bottom-5 left-5 z-50 space-y-2 max-w-sm"></div>
-
-    <script>
-        const SUPABASE_URL = 'https://jhclxugnhcswzxsyqecu.supabase.co';
-        const SUPABASE_KEY = '';
-
-        // التحقق الصارم من البريد الإلكتروني ومنع النطاقات الوهمية/المؤقتة
-        const BLOCKED_EMAIL_DOMAINS = new Set([
-            'test.com', 'example.com', 'fake.com', 'email.com', 'invalid.com',
-            'mailinator.com', 'tempmail.com', '10minutemail.com', 'guerrillamail.com',
-            'yopmail.com', 'trashmail.com', 'getnada.com', 'sharklasers.com'
-        ]);
-
-        function escapeHtml(val) {
-            return String(val ?? '')
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-        }
-
-        function validateEmailStrict(rawEmail) {
-            const email = String(rawEmail || '').trim().toLowerCase();
-            if (!email) {
-                return { valid: false, message: 'يرجى إدخال البريد الإلكتروني.' };
-            }
-            if (/\s/.test(email) || email.includes('..')) {
-                return { valid: false, message: 'صيغة البريد الإلكتروني غير صحيحة.' };
-            }
-            const parts = email.split('@');
-            if (parts.length !== 2) {
-                return { valid: false, message: 'اكتب بريداً إلكترونياً صحيحاً (مثال: name@gmail.com).' };
-            }
-            const [localPart, domain] = parts;
-            if (!/^[a-z0-9._%+-]{2,}$/.test(localPart)) {
-                return { valid: false, message: 'اسم المستخدم قبل @ غير صالح.' };
-            }
-            if (!/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(domain)) {
-                return { valid: false, message: 'نطاق البريد الإلكتروني غير صالح.' };
-            }
-            if (BLOCKED_EMAIL_DOMAINS.has(domain)) {
-                return { valid: false, message: 'البريد الوهمي أو المؤقت غير مسموح، استخدم بريداً حقيقياً.' };
-            }
-            return { valid: true, email };
-        }
-
-        const safeStorage = {
-            get(key) {
-                try { return window.localStorage.getItem(key); } catch (e) { return null; }
-            },
-            set(key, val) {
-                try { window.localStorage.setItem(key, val); return true; } catch (e) { return false; }
-            },
-            remove(key) {
-                try { window.localStorage.removeItem(key); return true; } catch (e) { return false; }
-            }
-        };
-
-        let supabaseClient = null;
-        try {
-            if (window.supabase && SUPABASE_URL && SUPABASE_KEY) {
-                supabaseClient = window.supabase.createClient(SUPABASE_
+    <!-- حاوية الإشعارات الداخلية

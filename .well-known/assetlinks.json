@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.lifemate.app",
+        "sha256_cert_fingerprints": ["F8:55:38:36:EA:76:45:9C:10:FF:98:E5:A9:75:9C:DA:FF:2C:D8:DC:CD:34:07:0B:FE:C8:E1:F9:95:BE:63:13"]
+      }
+    }]

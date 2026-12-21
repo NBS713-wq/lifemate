@@ -141,6 +141,10 @@
 
             <form id="auth-form" onsubmit="handleAuthSubmit(event)" class="space-y-3.5">
                 <div>
+                    <label class="block text-xs font-bold mb-1">اسمك في التطبيق (للتنبيهات والترحيب)</label>
+                    <input id="auth-name" type="text" maxlength="40" placeholder="مثال: أبو صالح" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                </div>
+                <div>
                     <label class="block text-xs font-bold mb-1">البريد الإلكتروني</label>
                     <input id="auth-email" type="email" required placeholder="name@example.com" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
                 </div>
@@ -197,6 +201,13 @@
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
+        }
+
+        function getUserDisplayName(user = currentUser) {
+            const savedName = String(user?.displayName || '').trim();
+            if (savedName) return savedName;
+            const prefix = String(user?.email || '').split('@')[0]?.trim();
+            return prefix || 'رفيقنا';
         }
 
         function validateEmailStrict(rawEmail) {
@@ -292,6 +303,16 @@
             } catch (e) {}
         }
 
+        function speakAlert(text) {
+            try {
+                if (!('speechSynthesis' in window)) return;
+                const utter = new SpeechSynthesisUtterance(text);
+                utter.lang = 'ar-SA';
+                window.speechSynthesis.cancel();
+                window.speechSynthesis.speak(utter);
+            } catch (e) {}
+        }
+
         function startEventAlarmChecker() {
             if (alarmTimer) clearInterval(alarmTimer);
             alarmTimer = setInterval(() => {
@@ -303,15 +324,19 @@
                 const today = now.toISOString().slice(0, 10);
 
                 let changed = false;
+                const userName = getUserDisplayName();
                 appData.events.forEach((ev) => {
                     if (!ev.notified && ev.date === today && ev.time === currentTime) {
                         ev.notified = true;
                         changed = true;
                         playBeepSound();
                         const label = ev.timeLabel || ev.time;
-                        showToast(`تنبيه موعد (${ev.type || 'شخصي'}): ${ev.title} (${label})`, 'info');
+                        const withPart = ev.withWhom ? ` مع ${ev.withWhom}` : '';
+                        const alertMsg = `يا ${userName}، حان موعد (${ev.type || 'شخصي'})${withPart}: ${ev.title} (${label})`;
+                        showToast(alertMsg, 'info');
+                        speakAlert(alertMsg);
                         if ('Notification' in window && Notification.permission === 'granted') {
-                            new Notification('LifeMate – تنبيه موعد', { body: `${ev.title} — ${label}` });
+                            new Notification(`LifeMate — تنبيه لـ ${userName}`, { body: `${ev.title}${withPart} • ${label}` });
                         }
                     }
                 });
@@ -383,7 +408,7 @@
                 logoutBtn?.classList.add('inline-flex');
                 quickLoginBtn?.classList.add('hidden');
                 if (badge) {
-                    badge.textContent = currentUser.email || 'حساب محلي';
+                    badge.textContent = `أهلاً، ${getUserDisplayName(currentUser)}`;
                     badge.classList.remove('hidden');
                 }
                 switchTab(activeTab);
@@ -405,13 +430,25 @@
             safeStorage.set(STORAGE_KEYS.session, JSON.stringify(userObj));
             closeAuthModal();
             renderAuthState();
-            showToast(labelMessage || 'تم تسجيل الدخول بنجاح', 'success');
+            showToast(labelMessage || `أهلاً بك يا ${getUserDisplayName(userObj)}`, 'success');
+        }
+
+        function updateDisplayName() {
+            const input = document.getElementById('profile-name-input');
+            const nextName = String(input?.value || '').trim();
+            if (!nextName) return showToast('اكتب الاسم الذي تريد استخدامه في التنبيهات', 'error');
+            currentUser = { ...(currentUser || {}), displayName: nextName };
+            safeStorage.set(STORAGE_KEYS.session, JSON.stringify(currentUser));
+            renderAuthState();
+            showToast(`تم تحديث اسم التنبيهات إلى: ${nextName}`, 'success');
         }
 
         async function handleAuthSubmit(event) {
             event.preventDefault();
             setAuthError('');
 
+            const nameInput = document.getElementById('auth-name');
+            const displayName = String(nameInput?.value || '').trim();
             const emailInput = document.getElementById('auth-email');
             const passwordInput = document.getElementById('auth-password');
             const check = validateEmailStrict(emailInput?.value);
@@ -421,7 +458,7 @@
             if (password.length < 6) return setAuthError('كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
 
             if (!supabaseClient) {
-                completeLogin({ email: check.email, mode: 'local' }, 'مفتاح Supabase غير مضبوط؛ تم الدخول محلياً.');
+                completeLogin({ email: check.email, displayName, mode: 'local' }, 'مفتاح Supabase غير مضبوط؛ تم الدخول محلياً.');
                 return;
             }
 
@@ -430,11 +467,16 @@
 
             try {
                 const res = authMode === 'signup'
-                    ? await supabaseClient.auth.signUp({ email: check.email, password })
+                    ? await supabaseClient.auth.signUp({
+                        email: check.email,
+                        password,
+                        options: { data: { full_name: displayName } }
+                    })
                     : await supabaseClient.auth.signInWithPassword({ email: check.email, password });
 
                 if (res.error) return setAuthError(res.error.message || 'تعذر إتمام المصادقة.');
-                completeLogin({ email: res.data?.user?.email || check.email, mode: 'supabase' }, 'تم تسجيل الدخول بنجاح');
+                const metaName = res.data?.user?.user_metadata?.full_name || displayName;
+                completeLogin({ email: res.data?.user?.email || check.email, displayName: metaName, mode: 'supabase' }, 'تم تسجيل الدخول بنجاح');
             } catch (err) {
                 setAuthError('حدث خطأ أثناء الاتصال بالخادم، يمكنك المتابعة بالحساب المحلي.');
             } finally {
@@ -443,8 +485,9 @@
         }
 
         function handleLocalFallbackFromForm() {
+            const rawName = String(document.getElementById('auth-name')?.value || '').trim();
             const rawEmail = document.getElementById('auth-email')?.value?.trim();
-            completeLogin({ email: rawEmail || 'local-user@lifemate.app', mode: 'local' }, 'تم الدخول بالحساب المحلي');
+            completeLogin({ email: rawEmail || 'local-user@lifemate.app', displayName: rawName, mode: 'local' }, 'تم الدخول بالحساب المحلي');
         }
 
         async function logoutUser() {
@@ -621,11 +664,18 @@
             const income = appData.transactions.filter((x) => x.type === 'income').reduce((s, x) => s + x.amount, 0);
             const expense = appData.transactions.filter((x) => x.type === 'expense').reduce((s, x) => s + x.amount, 0);
             const balance = income - expense;
+            const displayName = escapeHtml(getUserDisplayName());
 
             if (tabName === 'dashboard') {
                 body.innerHTML = `
                     <div class="space-y-4">
-                        <h3 class="font-extrabold text-lg">لوحة التحكم — ${escapeHtml(currentUser?.email || '')}</h3>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <h3 class="font-extrabold text-lg">لوحة التحكم — أهلاً، ${displayName}</h3>
+                            <div class="flex items-center gap-2">
+                                <input id="profile-name-input" type="text" maxlength="40" value="${displayName}" placeholder="اسم التنبيهات" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs">
+                                <button type="button" onclick="updateDisplayName()" class="bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl">حفظ الاسم</button>
+                            </div>
+                        </div>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
                                 <span class="text-xs text-slate-500 block">إنجاز المهام</span>
@@ -808,6 +858,7 @@
             handleAuthSubmit,
             handleLocalFallbackFromForm,
             logoutUser,
+            updateDisplayName,
             switchTab,
             addTask,
             toggleTask,

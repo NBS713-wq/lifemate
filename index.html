@@ -79,7 +79,7 @@
                 نظّم حياتك اليومية بذكاء، ولا تفوّت أي موعد أو التزام
             </h1>
             <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
-                منصة متكاملة تجمع مواعيدك مع التنبيه الصوتي والإشعارات، مهامك، الإدارة المالية، والمساعد الذكي مع دعم الدخول المحلي الآمن عند تعذر الاتصال بالخادم.
+                منصة متكاملة تجمع مواعيدك مع التنبيه الصوتي والإشعارات، مهامك، الإدارة المالية، والمساعد الذكي.
             </p>
             <div class="flex items-center justify-center pt-2">
                 <button id="primary-cta-btn" type="button" onclick="openAuthModal('login')" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-7 py-3 rounded-2xl transition">
@@ -132,9 +132,9 @@
                 </button>
             </div>
 
-            <div class="grid grid-cols-1 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
+            <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
                 <button id="tab-login-btn" type="button" onclick="switchAuthMode('login')" class="py-2 rounded-xl text-sm font-bold bg-white dark:bg-slate-900 text-brand-600">تسجيل الدخول</button>
-                <button id="tab-signup-btn" type="button" onclick="switchAuthMode('signup')" class="hidden py-2 rounded-xl text-sm font-bold text-slate-500">إنشاء حساب</button>
+                <button id="tab-signup-btn" type="button" onclick="switchAuthMode('signup')" class="py-2 rounded-xl text-sm font-bold text-slate-500">إنشاء حساب</button>
             </div>
 
             <div id="auth-error-box" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold"></div>
@@ -156,10 +156,6 @@
                     دخول
                 </button>
             </form>
-
-            <button type="button" onclick="handleLocalFallbackFromForm()" class="w-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold py-2.5 rounded-xl transition">
-                متابعة بحسابي المحلي (عند تعذر خادم Supabase)
-            </button>
         </div>
     </div>
 
@@ -168,7 +164,7 @@
 
     <script>
         const SUPABASE_URL = 'https://jhclxugnhcswzxsyqecu.supabase.co';
-        const SUPABASE_KEY = '';
+        const SUPABASE_KEY = 'sb_publishable_1bg2Astk5sK4oh4DHRS9TQ_3woeAj8u';
 
         const BLOCKED_EMAIL_DOMAINS = new Set([
             'test.com', 'example.com', 'fake.com', 'email.com', 'invalid.com',
@@ -375,6 +371,11 @@
 
         function switchAuthMode(mode) {
             authMode = mode === 'signup' ? 'signup' : 'login';
+            ['login', 'signup'].forEach((m) => {
+                const tab = document.getElementById(`tab-${m}-btn`);
+                ['bg-white', 'dark:bg-slate-900', 'text-brand-600'].forEach((c) => tab?.classList.toggle(c, m === authMode));
+                tab?.classList.toggle('text-slate-500', m !== authMode);
+            });
             const title = document.getElementById('auth-modal-title');
             const submitBtn = document.getElementById('auth-submit-btn');
             if (title) title.textContent = authMode === 'signup' ? 'إنشاء حساب جديد في LifeMate' : 'تسجيل الدخول إلى LifeMate';
@@ -458,10 +459,7 @@
             const password = String(passwordInput?.value || '');
             if (password.length < 6) return setAuthError('كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
 
-            if (!supabaseClient) {
-                completeLogin({ email: check.email, displayName, mode: 'local' }, 'مفتاح Supabase غير مضبوط؛ تم الدخول محلياً.');
-                return;
-            }
+            if (!supabaseClient) return setAuthError('تعذر الاتصال بالخادم، تحقق من الإنترنت ثم أعد فتح التطبيق.');
 
             const submitBtn = document.getElementById('auth-submit-btn');
             if (submitBtn) submitBtn.disabled = true;
@@ -476,19 +474,17 @@
                     : await supabaseClient.auth.signInWithPassword({ email: check.email, password });
 
                 if (res.error) return setAuthError(res.error.message || 'تعذر إتمام المصادقة.');
+                if (!res.data?.session) {
+                    switchAuthMode('login');
+                    return setAuthError('أرسلنا رسالة تأكيد إلى بريدك. اضغط رابط التأكيد ثم سجّل الدخول. وإن كان لديك حساب فسجّل الدخول مباشرة.');
+                }
                 const metaName = res.data?.user?.user_metadata?.full_name || displayName;
                 completeLogin({ email: res.data?.user?.email || check.email, displayName: metaName, mode: 'supabase' }, 'تم تسجيل الدخول بنجاح');
             } catch (err) {
-                setAuthError('حدث خطأ أثناء الاتصال بالخادم، يمكنك المتابعة بالحساب المحلي.');
+                setAuthError('حدث خطأ أثناء الاتصال بالخادم، تحقق من الإنترنت.');
             } finally {
                 if (submitBtn) submitBtn.disabled = false;
             }
-        }
-
-        function handleLocalFallbackFromForm() {
-            const rawName = String(document.getElementById('auth-name')?.value || '').trim();
-            const rawEmail = document.getElementById('auth-email')?.value?.trim();
-            completeLogin({ email: rawEmail || 'local-user@lifemate.app', displayName: rawName, mode: 'local' }, 'تم الدخول بالحساب المحلي');
         }
 
         async function logoutUser() {
@@ -857,7 +853,6 @@
             closeAuthModal,
             switchAuthMode,
             handleAuthSubmit,
-            handleLocalFallbackFromForm,
             logoutUser,
             updateDisplayName,
             switchTab,
@@ -886,6 +881,7 @@
             if (savedSession) {
                 try {
                     currentUser = JSON.parse(savedSession);
+                    if (currentUser?.mode !== 'supabase') currentUser = null;
                 } catch (e) {
                     currentUser = null;
                 }

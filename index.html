@@ -263,7 +263,8 @@
                 appData = {
                     tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
                     events: Array.isArray(parsed.events) ? parsed.events : [],
-                    transactions: Array.isArray(parsed.transactions) ? parsed.transactions : []
+                    transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+                    finance: parsed.finance || null
                 };
             } catch (e) {
                 appData = { tasks: [], events: [], transactions: [] };
@@ -706,7 +707,7 @@
             const note = document.getElementById('tx-note')?.value.trim() || 'بدون وصف';
             if (!amount || amount <= 0) return;
 
-            appData.transactions.unshift({ id: Date.now(), type, amount, note, date: new Date().toLocaleDateString('ar-EG') });
+            appData.transactions.unshift({ id: Date.now(), type, amount, note, date: new Date().toLocaleDateString('ar-EG'), ym: localDate().slice(0, 7) });
             saveUserData();
             switchTab('finance');
             showToast('تم تسجيل العملية المالية', 'success');
@@ -927,39 +928,7 @@
             }
 
             if (tabName === 'finance') {
-                const items = appData.transactions.map((tx) => `
-                    <li class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
-                        <div>
-                            <span class="text-sm font-bold">${escapeHtml(tx.note)}</span>
-                            <span class="text-xs text-slate-500 block">${escapeHtml(tx.date)}</span>
-                        </div>
-                        <div class="flex items-center gap-3">
-                            <strong class="text-sm ${tx.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${tx.type === 'income' ? '+' : '-'}${tx.amount.toLocaleString()}</strong>
-                            <button type="button" onclick="deleteTransaction(${tx.id})" class="text-slate-400 hover:text-rose-600 text-xs">حذف</button>
-                        </div>
-                    </li>`).join('') || '<p class="text-sm text-slate-500">لا توجد عمليات مالية بعد.</p>';
-
-                body.innerHTML = `
-                    <div class="space-y-4">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 class="font-extrabold text-lg">الإدارة المالية</h3>
-                            <div class="text-xs font-bold flex gap-3">
-                                <span class="text-emerald-600">دخل: ${income.toLocaleString()}</span>
-                                <span class="text-rose-600">مصروف: ${expense.toLocaleString()}</span>
-                                <span>الرصيد: ${balance.toLocaleString()}</span>
-                            </div>
-                        </div>
-                        <form onsubmit="addTransaction(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                            <select id="tx-type" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
-                                <option value="income">دخل</option>
-                                <option value="expense" selected>مصروف</option>
-                            </select>
-                            <input id="tx-amount" autocomplete="off" type="number" min="1" step="any" required placeholder="المبلغ" class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
-                            <input id="tx-note" autocomplete="off" type="text" placeholder="الوصف..." class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
-                            <button type="submit" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-4 py-2.5 rounded-xl text-sm">إضافة</button>
-                        </form>
-                        <ul class="space-y-2">${items}</ul>
-                    </div>`;
+                renderFinance(body);
                 return;
             }
 
@@ -1149,7 +1118,228 @@
             showToast('تم ترحيل الموعد', 'success');
         });
     }
+
+    // ===== المساعد المالي =====
+    const PLAN_DEFAULTS = [
+        ['إيجار', 'أساسي', 25], ['كهرباء', 'أساسي', 5], ['ماء', 'أساسي', 3], ['طعام ومستلزمات', 'أساسي', 12], ['مواصلات', 'أساسي', 5],
+        ['اتصالات وإنترنت', 'متغير', 5], ['ترفيه وهدايا', 'متغير', 10], ['متفرقات وطوارئ', 'متغير', 15], ['ادخار', 'ادخار', 20]
+    ];
+    const fin = () => (appData.finance ||= { currency: 'ريال', salary: 0, plan: [], goal: null });
+    const money = (n) => `${Math.round(n).toLocaleString()} ${escapeHtml(fin().currency)}`;
+    const sumBy = (type) => fin().plan.filter((p) => p.type === type).reduce((a, p) => a + p.amount, 0);
+    const finInput = 'px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm';
+
+    function buildPlan(salary) {
+        return PLAN_DEFAULTS.map(([name, type, pct]) => ({ name, type, amount: Math.round(salary * pct / 100) }));
+    }
+
+    function setupFinance(e) {
+        e.preventDefault();
+        const salary = Number(document.getElementById('fin-salary').value);
+        if (!(salary > 0)) return showToast('أدخل الراتب', 'error');
+        const f = fin();
+        f.salary = salary;
+        f.currency = document.getElementById('fin-currency').value;
+        f.plan = buildPlan(salary);
+        saveUserData();
+        switchTab('finance');
+    }
+
+    function editSalary() {
+        openBox('الراتب والعملة', [
+            { name: 'salary', type: 'number', value: fin().salary },
+            { name: 'currency', value: fin().currency }
+        ], 'حفظ', (v) => {
+            const f = fin();
+            if (!(Number(v.salary) > 0)) return false;
+            f.salary = Number(v.salary);
+            f.currency = v.currency.trim() || f.currency;
+            saveUserData();
+            switchTab('finance');
+        });
+    }
+
+    function resetPlan() {
+        openBox('إعادة اقتراح الخطة؟ سيُستبدل بها الجدول الحالي.', [], 'نعم، أعد الاقتراح', () => {
+            fin().plan = buildPlan(fin().salary);
+            saveUserData();
+            switchTab('finance');
+        });
+    }
+
+    function editPlanItem(i) {
+        const p = i === -1 ? { name: '', amount: '' } : fin().plan[i];
+        openBox(i === -1 ? 'إضافة بند' : 'تعديل البند', [
+            { name: 'name', value: p.name },
+            { name: 'amount', type: 'number', value: p.amount }
+        ], 'حفظ', (v) => {
+            const amount = Number(v.amount);
+            if (!(amount >= 0)) return false;
+            if (i === -1) fin().plan.splice(fin().plan.findIndex((x) => x.type === 'ادخار') >= 0 ? fin().plan.findIndex((x) => x.type === 'ادخار') : fin().plan.length, 0, { name: v.name.trim(), type: 'متغير', amount });
+            else Object.assign(fin().plan[i], { name: v.name.trim() || p.name, amount });
+            saveUserData();
+            switchTab('finance');
+        });
+    }
+
+    function deletePlanItem(i) {
+        fin().plan.splice(i, 1);
+        saveUserData();
+        switchTab('finance');
+    }
+
+    function editGoal() {
+        const g = fin().goal || { name: '', amount: '', date: `${new Date().getFullYear()}-12-31`, saved: 0 };
+        openBox('هدف الادخار', [
+            { name: 'name', value: g.name },
+            { name: 'amount', type: 'number', value: g.amount },
+            { name: 'date', type: 'date', value: g.date },
+            { name: 'saved', type: 'number', value: g.saved || 0, optional: true }
+        ], 'حفظ', (v) => {
+            if (!(Number(v.amount) > 0)) return false;
+            fin().goal = { name: v.name.trim(), amount: Number(v.amount), date: v.date, saved: Number(v.saved) || 0 };
+            saveUserData();
+            switchTab('finance');
+        });
+    }
+
+    function addSaved() {
+        openBox('إضافة إلى المدّخر', [{ name: 'amount', type: 'number' }], 'إضافة', (v) => {
+            if (!(Number(v.amount) > 0)) return false;
+            fin().goal.saved = (fin().goal.saved || 0) + Number(v.amount);
+            saveUserData();
+            switchTab('finance');
+        });
+    }
+
+    function deleteGoal() {
+        fin().goal = null;
+        saveUserData();
+        switchTab('finance');
+    }
+
+    function goalAdvice(f) {
+        const g = f.goal;
+        const remaining = Math.max(0, g.amount - (g.saved || 0));
+        const months = Math.max(1, Math.ceil((new Date(g.date) - new Date()) / (30.44 * 864e5)));
+        const need = remaining / months;
+        const planSave = sumBy('ادخار');
+        const tips = [];
+        if (remaining === 0) tips.push('✅ حققت هدفك.');
+        else if (planSave >= need) tips.push(`✅ خطتك كافية: ادخار ${money(planSave)} شهريًا يوصلك إلى الهدف خلال ${Math.ceil(remaining / planSave)} شهرًا، قبل الموعد.`);
+        else {
+            const gap = need - planSave;
+            const cut = Math.min(gap, sumBy('متغير') * 0.5);
+            tips.push(`تحتاج إلى ادخار ${money(need)} شهريًا، وخطتك الحالية ${money(planSave)}، والفرق ${money(gap)}.`);
+            if (cut > 0) tips.push(`يمكن تقليل بنود «متغير» (ترفيه ومتفرقات) بنحو ${money(cut)} وتحويل المبلغ إلى الادخار.`);
+            if (cut < gap && planSave > 0) tips.push(`وإن بقي فرق، فمدّ الموعد إلى نحو ${Math.ceil(remaining / planSave)} شهرًا، أو ارفع دخلك.`);
+        }
+        if (remaining > 0 && need > f.salary * 0.4) tips.push('⚠️ الهدف يحتاج إلى أكثر من 40% من دخلك، وقد يصعب الالتزام به.');
+        return { need, months, remaining, tips };
+    }
+
+    function renderFinance(body) {
+        const f = fin();
+        if (!f.salary) {
+            body.innerHTML = `
+                <div class="space-y-4">
+                    <h3 class="font-extrabold text-lg">المساعد المالي</h3>
+                    <p class="text-sm text-slate-500">أدخل راتبك الشهري مرة واحدة، وسيقترح لك التطبيق خطة تقسّمه إلى مصروفات وادخار، وتستطيع تعديلها.</p>
+                    <form onsubmit="setupFinance(event)" class="grid grid-cols-2 gap-2">
+                        <input id="fin-salary" type="number" min="1" step="any" required autocomplete="off" placeholder="الراتب أو الدخل الشهري" class="col-span-2 ${finInput}">
+                        <select id="fin-currency" class="col-span-2 ${finInput}">
+                            <option>ريال يمني</option><option>ريال سعودي</option><option>دولار</option><option>درهم</option><option>يورو</option>
+                        </select>
+                        <button class="col-span-2 bg-brand-600 text-white font-bold py-2.5 rounded-xl text-sm">اقترح لي خطة</button>
+                    </form>
+                </div>`;
+            return;
+        }
+        const ym = localDate().slice(0, 7);
+        const month = appData.transactions.filter((t) => t.ym === ym);
+        const inc = month.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0);
+        const exp = month.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
+        const planned = f.plan.filter((p) => p.type !== 'ادخار').reduce((a, p) => a + p.amount, 0);
+        const unallocated = f.salary - planned - sumBy('ادخار');
+        const pctUsed = planned ? Math.min(100, Math.round(exp / planned * 100)) : 0;
+        const typeCls = { 'أساسي': 'bg-sky-500/15 text-sky-700 dark:text-sky-300', 'متغير': 'bg-amber-500/15 text-amber-700 dark:text-amber-300', 'ادخار': 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' };
+
+        const rows = f.plan.map((p, i) => `
+            <li class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-sm">
+                <span class="font-bold flex-1">${escapeHtml(p.name)} <span class="text-[11px] px-2 py-0.5 rounded-lg ${typeCls[p.type]}">${p.type}</span></span>
+                <span>${money(p.amount)} <span class="text-[11px] text-slate-500">(${Math.round(p.amount / f.salary * 100)}%)</span></span>
+                <button type="button" onclick="editPlanItem(${i})" class="text-brand-600 text-xs font-bold px-1">تعديل</button>
+                <button type="button" onclick="deletePlanItem(${i})" class="text-rose-600 text-xs font-bold px-1">حذف</button>
+            </li>`).join('');
+
+        let goalHtml = `<button type="button" onclick="editGoal()" class="w-full border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl py-3 text-sm font-bold text-brand-600">+ حدد هدف ادخار</button>`;
+        if (f.goal) {
+            const a = goalAdvice(f);
+            const pct = Math.min(100, Math.round((f.goal.saved || 0) / f.goal.amount * 100));
+            goalHtml = `
+                <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <strong class="text-sm">${escapeHtml(f.goal.name || 'هدف الادخار')} — ${money(f.goal.amount)} قبل ${escapeHtml(f.goal.date)}</strong>
+                        <span class="text-xs font-bold">${pct}%</span>
+                    </div>
+                    <div class="h-2 rounded-full bg-slate-200 dark:bg-slate-800"><div class="h-2 rounded-full bg-emerald-600" style="width:${pct}%"></div></div>
+                    <p class="text-xs text-slate-500">المدّخر: ${money(f.goal.saved || 0)} • المتبقي: ${money(a.remaining)} • المدة: ${a.months} شهرًا • المطلوب شهريًا: ${money(a.need)}</p>
+                    <ul class="text-xs space-y-1">${a.tips.map((t) => `<li>${t}</li>`).join('')}</ul>
+                    <div class="flex gap-3 text-xs font-bold">
+                        <button type="button" onclick="addSaved()" class="text-emerald-600">+ إضافة مبلغ</button>
+                        <button type="button" onclick="editGoal()" class="text-brand-600">تعديل</button>
+                        <button type="button" onclick="deleteGoal()" class="text-rose-600">حذف</button>
+                    </div>
+                </div>`;
+        }
+
+        const txs = appData.transactions.map((tx) => `
+            <li class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
+                <div><span class="text-sm font-bold">${escapeHtml(tx.note)}</span><span class="text-xs text-slate-500 block">${escapeHtml(tx.date)}</span></div>
+                <div class="flex items-center gap-3">
+                    <strong class="text-sm ${tx.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${tx.type === 'income' ? '+' : '-'}${tx.amount.toLocaleString()}</strong>
+                    <button type="button" onclick="deleteTransaction(${tx.id})" class="text-slate-400 hover:text-rose-600 text-xs">حذف</button>
+                </div>
+            </li>`).join('') || '<p class="text-sm text-slate-500">لا توجد عمليات بعد.</p>';
+
+        body.innerHTML = `
+            <div class="space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="font-extrabold text-lg">المساعد المالي</h3>
+                    <button type="button" onclick="editSalary()" class="text-xs font-bold text-brand-600">الراتب: ${money(f.salary)} — تعديل</button>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between"><strong class="text-sm">خطة الشهر</strong>
+                        <span class="flex gap-3 text-xs font-bold"><button type="button" onclick="editPlanItem(-1)" class="text-brand-600">+ بند</button><button type="button" onclick="resetPlan()" class="text-slate-500">إعادة الاقتراح</button></span></div>
+                    <ul class="space-y-1.5">${rows}</ul>
+                    <p class="text-xs font-bold ${unallocated < 0 ? 'text-rose-600' : 'text-slate-500'}">${unallocated < 0 ? `⚠️ الخطة تتجاوز راتبك بـ ${money(-unallocated)}` : `غير موزّع: ${money(unallocated)}`} • مصروفات مخططة: ${money(planned)} • ادخار: ${money(sumBy('ادخار'))}</p>
+                </div>
+
+                <div class="space-y-2">
+                    <strong class="text-sm">هذا الشهر: الفعلي مقابل المخطط</strong>
+                    <div class="h-2 rounded-full bg-slate-200 dark:bg-slate-800"><div class="h-2 rounded-full ${exp > planned ? 'bg-rose-600' : 'bg-brand-600'}" style="width:${pctUsed}%"></div></div>
+                    <p class="text-xs text-slate-500">مصروف فعلي ${money(exp)} من ${money(planned)} (${planned ? Math.round(exp / planned * 100) : 0}%) • دخل مسجل ${money(inc)}${exp > planned ? ' • ⚠️ تجاوزت المخطط' : ''}</p>
+                </div>
+
+                <div class="space-y-2"><strong class="text-sm">هدف الادخار</strong>${goalHtml}</div>
+
+                <div class="space-y-3">
+                    <strong class="text-sm">سجل العمليات</strong>
+                    <form onsubmit="addTransaction(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <select id="tx-type" class="${finInput}"><option value="income">دخل</option><option value="expense" selected>مصروف</option></select>
+                        <input id="tx-amount" type="number" min="1" step="any" required autocomplete="off" placeholder="المبلغ" class="${finInput}">
+                        <input id="tx-note" type="text" autocomplete="off" placeholder="الوصف..." class="${finInput}">
+                        <button type="submit" class="bg-brand-600 text-white font-bold px-4 py-2.5 rounded-xl text-sm">إضافة</button>
+                    </form>
+                    <ul class="space-y-2">${txs}</ul>
+                </div>
+                <p class="text-[11px] text-slate-400">النصائح هنا إرشاد عام مبني على قواعد بسيطة، وليست استشارة مالية متخصصة.</p>
+            </div>`;
+    }
 </script>
 </body>
 </html>
+
+
 

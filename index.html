@@ -1124,13 +1124,46 @@
         ['إيجار', 'أساسي', 25], ['كهرباء', 'أساسي', 5], ['ماء', 'أساسي', 3], ['طعام ومستلزمات', 'أساسي', 12], ['مواصلات', 'أساسي', 5],
         ['اتصالات وإنترنت', 'متغير', 5], ['ترفيه وهدايا', 'متغير', 10], ['متفرقات وطوارئ', 'متغير', 15], ['ادخار', 'ادخار', 20]
     ];
-    const fin = () => (appData.finance ||= { currency: 'ريال', salary: 0, plan: [], goal: null });
+    const fin = () => {
+        const f = (appData.finance ||= { currency: 'ريال', salary: 0, plan: [], goal: null });
+        f.plans ||= [];
+        return f;
+    };
+    const curYm = () => localDate().slice(0, 7);
     const money = (n) => `${Math.round(n).toLocaleString()} ${escapeHtml(fin().currency)}`;
-    const sumBy = (type) => fin().plan.filter((p) => p.type === type).reduce((a, p) => a + p.amount, 0);
+    const sumBy = (type, items = itemsInUse()) => items.filter((p) => p.type === type).reduce((a, p) => a + p.amount, 0);
+    const scheduled = () => fin().plans.filter((p) => p.status === 'مجدولة').sort((x, y) => x.ym.localeCompare(y.ym));
+    const currentPlan = () => scheduled().find((p) => p.ym === curYm());
+    const itemsInUse = () => currentPlan()?.items || fin().plan;
     const finInput = 'px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm';
 
     function buildPlan(salary) {
         return PLAN_DEFAULTS.map(([name, type, pct]) => ({ name, type, amount: Math.round(salary * pct / 100) }));
+    }
+
+    // أرشفة الخطط التي انتهى شهرها
+    function rollPlans() {
+        let changed = false;
+        fin().plans.forEach((p) => {
+            if (p.status === 'مجدولة' && p.ym < curYm()) { p.status = 'مؤرشفة'; changed = true; }
+        });
+        if (changed) saveUserData();
+    }
+
+    // أي مبلغ يتحرر من بند أو يُؤخذ لبند ينتقل من/إلى الادخار
+    function toSaving(delta) {
+        if (!delta) return;
+        const f = fin();
+        let sv = f.plan.find((p) => p.type === 'ادخار');
+        if (!sv) { sv = { name: 'ادخار', type: 'ادخار', amount: 0 }; f.plan.push(sv); }
+        const next = sv.amount + delta;
+        if (next < 0) {
+            showToast('الادخار لا يكفي لتغطية الزيادة، فتجاوزت الخطة راتبك', 'error');
+            sv.amount = 0;
+        } else {
+            sv.amount = next;
+            showToast(delta > 0 ? `تم تحويل ${money(delta)} إلى الادخار` : `تم أخذ ${money(-delta)} من الادخار`, 'success');
+        }
     }
 
     function setupFinance(e) {
@@ -1168,24 +1201,71 @@
     }
 
     function editPlanItem(i) {
-        const p = i === -1 ? { name: '', amount: '' } : fin().plan[i];
+        const p = i === -1 ? { name: '', amount: '', type: 'متغير' } : fin().plan[i];
         openBox(i === -1 ? 'إضافة بند' : 'تعديل البند', [
             { name: 'name', value: p.name },
             { name: 'amount', type: 'number', value: p.amount }
         ], 'حفظ', (v) => {
             const amount = Number(v.amount);
             if (!(amount >= 0)) return false;
-            if (i === -1) fin().plan.splice(fin().plan.findIndex((x) => x.type === 'ادخار') >= 0 ? fin().plan.findIndex((x) => x.type === 'ادخار') : fin().plan.length, 0, { name: v.name.trim(), type: 'متغير', amount });
-            else Object.assign(fin().plan[i], { name: v.name.trim() || p.name, amount });
+            const plan = fin().plan;
+            if (i === -1) {
+                const at = plan.findIndex((x) => x.type === 'ادخار');
+                plan.splice(at >= 0 ? at : plan.length, 0, { name: v.name.trim(), type: 'متغير', amount });
+                toSaving(-amount);
+            } else {
+                const old = plan[i].amount;
+                Object.assign(plan[i], { name: v.name.trim() || p.name, amount });
+                if (plan[i].type !== 'ادخار') toSaving(old - amount);
+            }
             saveUserData();
             switchTab('finance');
         });
     }
 
     function deletePlanItem(i) {
-        fin().plan.splice(i, 1);
+        const [gone] = fin().plan.splice(i, 1);
+        if (gone.type !== 'ادخار') toSaving(gone.amount);
         saveUserData();
         switchTab('finance');
+    }
+
+    function sweepToSaving() {
+        const f = fin();
+        const free = f.salary - f.plan.reduce((a, p) => a + p.amount, 0);
+        if (free > 0) { toSaving(free); saveUserData(); switchTab('finance'); }
+    }
+
+    // حفظ الخطة وجدولتها كمهمة مالية شهرية
+    function scheduleFinPlan() {
+        const f = fin();
+        if (f.salary - f.plan.reduce((a, p) => a + p.amount, 0) < 0) return showToast('الخطة تتجاوز راتبك، عدّلها أولاً', 'error');
+        openBox('جدولة الخطة لشهر', [{ name: 'ym', type: 'month', value: curYm() }], 'حفظ وجدولة', (v) => {
+            if (v.ym < curYm()) { showToast('اختر الشهر الحالي أو القادم', 'error'); return false; }
+            if (scheduled().some((p) => p.ym === v.ym)) { showToast('توجد خطة مجدولة لهذا الشهر', 'error'); return false; }
+            const id = Date.now();
+            f.plans.push({ id, ym: v.ym, salary: f.salary, status: 'مجدولة', items: JSON.parse(JSON.stringify(f.plan)) });
+            const [y, m] = v.ym.split('-').map(Number);
+            const last = new Date(y, m, 0).getDate();
+            appData.tasks.unshift({ id: id + 1, title: `مراجعة الخطة المالية لشهر ${v.ym}`, priority: 'عالية', done: false, finPlan: id,
+                ...taskDue(`${v.ym}-${String(last).padStart(2, '0')}`, '09:00') });
+            saveUserData();
+            switchTab('finance');
+            showToast('تمت جدولة الخطة، وأُضيفت مهمة مراجعة في آخر الشهر', 'success');
+        });
+    }
+
+    function unscheduleFinPlan(id) {
+        openBox('إلغاء الجدولة والعودة إلى التعديل؟', [], 'نعم', () => {
+            const f = fin();
+            const p = f.plans.find((x) => x.id === id);
+            if (!p) return;
+            f.plan = JSON.parse(JSON.stringify(p.items));
+            f.plans = f.plans.filter((x) => x.id !== id);
+            appData.tasks = appData.tasks.filter((t) => t.finPlan !== id);
+            saveUserData();
+            switchTab('finance');
+        });
     }
 
     function editGoal() {
@@ -1238,8 +1318,13 @@
         return { need, months, remaining, tips };
     }
 
+    function actualSpent(ym) {
+        return appData.transactions.filter((t) => t.ym === ym && t.type === 'expense').reduce((a, t) => a + t.amount, 0);
+    }
+
     function renderFinance(body) {
         const f = fin();
+        rollPlans();
         if (!f.salary) {
             body.innerHTML = `
                 <div class="space-y-4">
@@ -1255,22 +1340,47 @@
                 </div>`;
             return;
         }
-        const ym = localDate().slice(0, 7);
-        const month = appData.transactions.filter((t) => t.ym === ym);
-        const inc = month.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0);
-        const exp = month.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
-        const planned = f.plan.filter((p) => p.type !== 'ادخار').reduce((a, p) => a + p.amount, 0);
-        const unallocated = f.salary - planned - sumBy('ادخار');
+        const ym = curYm();
+        const live = scheduled();
+        const items = itemsInUse();
+        const salary = currentPlan()?.salary || f.salary;
+        const planned = items.filter((p) => p.type !== 'ادخار').reduce((a, p) => a + p.amount, 0);
+        const planSave = sumBy('ادخار');
+        const unallocated = salary - planned - planSave;
+        const exp = actualSpent(ym);
+        const inc = appData.transactions.filter((t) => t.ym === ym && t.type === 'income').reduce((a, t) => a + t.amount, 0);
         const pctUsed = planned ? Math.min(100, Math.round(exp / planned * 100)) : 0;
         const typeCls = { 'أساسي': 'bg-sky-500/15 text-sky-700 dark:text-sky-300', 'متغير': 'bg-amber-500/15 text-amber-700 dark:text-amber-300', 'ادخار': 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' };
+        const rowBase = (p) => `<span class="font-bold flex-1">${escapeHtml(p.name)} <span class="text-[11px] px-2 py-0.5 rounded-lg ${typeCls[p.type]}">${p.type}</span></span>
+                <span>${money(p.amount)} <span class="text-[11px] text-slate-500">(${Math.round(p.amount / salary * 100)}%)</span></span>`;
+        const liCls = 'flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-sm';
 
-        const rows = f.plan.map((p, i) => `
-            <li class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-sm">
-                <span class="font-bold flex-1">${escapeHtml(p.name)} <span class="text-[11px] px-2 py-0.5 rounded-lg ${typeCls[p.type]}">${p.type}</span></span>
-                <span>${money(p.amount)} <span class="text-[11px] text-slate-500">(${Math.round(p.amount / f.salary * 100)}%)</span></span>
+        let planHtml;
+        if (live.length) {
+            planHtml = live.map((p) => `
+                <div class="space-y-2 p-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/5">
+                    <div class="flex items-center justify-between gap-2">
+                        <strong class="text-sm">خطة شهر ${escapeHtml(p.ym)} <span class="text-[11px] px-2 py-0.5 rounded-lg bg-emerald-600 text-white">مجدولة</span></strong>
+                        <button type="button" onclick="unscheduleFinPlan(${p.id})" class="text-xs font-bold text-slate-500">إلغاء الجدولة</button>
+                    </div>
+                    <ul class="space-y-1.5">${p.items.map((it) => `<li class="${liCls}">${rowBase(it)}</li>`).join('')}</ul>
+                    <p class="text-[11px] text-slate-500">تُؤرشف تلقائيًا عند انتهاء الشهر، ولها مهمة مراجعة في آخره.</p>
+                </div>`).join('');
+        } else {
+            const rows = f.plan.map((p, i) => `<li class="${liCls}">${rowBase(p)}
                 <button type="button" onclick="editPlanItem(${i})" class="text-brand-600 text-xs font-bold px-1">تعديل</button>
-                <button type="button" onclick="deletePlanItem(${i})" class="text-rose-600 text-xs font-bold px-1">حذف</button>
-            </li>`).join('');
+                <button type="button" onclick="deletePlanItem(${i})" class="text-rose-600 text-xs font-bold px-1">حذف</button></li>`).join('');
+            planHtml = `
+                <div class="flex items-center justify-between"><strong class="text-sm">خطة الشهر <span class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-500/15">مسودة</span></strong>
+                    <span class="flex gap-3 text-xs font-bold"><button type="button" onclick="editPlanItem(-1)" class="text-brand-600">+ بند</button><button type="button" onclick="resetPlan()" class="text-slate-500">إعادة الاقتراح</button></span></div>
+                <ul class="space-y-1.5">${rows}</ul>
+                <p class="text-xs font-bold ${unallocated < 0 ? 'text-rose-600' : 'text-slate-500'}">${unallocated < 0 ? `⚠️ الخطة تتجاوز راتبك بـ ${money(-unallocated)}` : `غير موزّع: ${money(unallocated)}`} • مصروفات مخططة: ${money(planned)} • ادخار: ${money(planSave)}</p>
+                <p class="text-[11px] text-slate-500">عند حذف بند أو تقليل مبلغه يتحول الفرق إلى الادخار تلقائيًا.</p>
+                <div class="flex flex-wrap gap-2">
+                    ${unallocated > 0 ? `<button type="button" onclick="sweepToSaving()" class="text-xs font-bold px-3 py-2 rounded-xl border border-emerald-600 text-emerald-600">حوّل غير الموزّع (${money(unallocated)}) إلى الادخار</button>` : ''}
+                    <button type="button" onclick="scheduleFinPlan()" class="flex-1 bg-brand-600 text-white font-bold py-2.5 rounded-xl text-sm">حفظ الخطة وجدولتها</button>
+                </div>`;
+        }
 
         let goalHtml = `<button type="button" onclick="editGoal()" class="w-full border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl py-3 text-sm font-bold text-brand-600">+ حدد هدف ادخار</button>`;
         if (f.goal) {
@@ -1293,6 +1403,17 @@
                 </div>`;
         }
 
+        const archived = f.plans.filter((p) => p.status === 'مؤرشفة').sort((x, y) => y.ym.localeCompare(x.ym));
+        const archiveHtml = archived.length ? `
+            <details class="space-y-2"><summary class="text-sm font-bold cursor-pointer">أرشيف الخطط (${archived.length})</summary>
+                <ul class="space-y-1.5 mt-2">${archived.map((p) => {
+                    const pl = p.items.filter((x) => x.type !== 'ادخار').reduce((a, x) => a + x.amount, 0);
+                    const ex = actualSpent(p.ym);
+                    return `<li class="${liCls}"><span class="font-bold flex-1">${escapeHtml(p.ym)}</span>
+                        <span class="text-xs">مخطط ${money(pl)} • فعلي ${money(ex)} • ادخار مخطط ${money(sumBy('ادخار', p.items))}</span>
+                        <span class="text-[11px] font-bold ${ex <= pl ? 'text-emerald-600' : 'text-rose-600'}">${ex <= pl ? 'التزمت' : 'تجاوزت'}</span></li>`;
+                }).join('')}</ul></details>` : '';
+
         const txs = appData.transactions.map((tx) => `
             <li class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
                 <div><span class="text-sm font-bold">${escapeHtml(tx.note)}</span><span class="text-xs text-slate-500 block">${escapeHtml(tx.date)}</span></div>
@@ -1309,12 +1430,7 @@
                     <button type="button" onclick="editSalary()" class="text-xs font-bold text-brand-600">الراتب: ${money(f.salary)} — تعديل</button>
                 </div>
 
-                <div class="space-y-2">
-                    <div class="flex items-center justify-between"><strong class="text-sm">خطة الشهر</strong>
-                        <span class="flex gap-3 text-xs font-bold"><button type="button" onclick="editPlanItem(-1)" class="text-brand-600">+ بند</button><button type="button" onclick="resetPlan()" class="text-slate-500">إعادة الاقتراح</button></span></div>
-                    <ul class="space-y-1.5">${rows}</ul>
-                    <p class="text-xs font-bold ${unallocated < 0 ? 'text-rose-600' : 'text-slate-500'}">${unallocated < 0 ? `⚠️ الخطة تتجاوز راتبك بـ ${money(-unallocated)}` : `غير موزّع: ${money(unallocated)}`} • مصروفات مخططة: ${money(planned)} • ادخار: ${money(sumBy('ادخار'))}</p>
-                </div>
+                <div class="space-y-2">${planHtml}</div>
 
                 <div class="space-y-2">
                     <strong class="text-sm">هذا الشهر: الفعلي مقابل المخطط</strong>
@@ -1334,6 +1450,7 @@
                     </form>
                     <ul class="space-y-2">${txs}</ul>
                 </div>
+                ${archiveHtml}
                 <p class="text-[11px] text-slate-400">النصائح هنا إرشاد عام مبني على قواعد بسيطة، وليست استشارة مالية متخصصة.</p>
             </div>`;
     }

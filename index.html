@@ -707,7 +707,8 @@
             const note = document.getElementById('tx-note')?.value.trim() || 'بدون وصف';
             if (!amount || amount <= 0) return;
 
-            appData.transactions.unshift({ id: Date.now(), type, amount, note, date: new Date().toLocaleDateString('ar-EG'), ym: localDate().slice(0, 7) });
+            appData.transactions.unshift({ id: Date.now(), type, amount, note, date: new Date().toLocaleDateString('ar-EG'), ym: localDate().slice(0, 7), cat: document.getElementById('tx-cat')?.value || '' });
+            finAlert(type, document.getElementById('tx-cat')?.value || '');
             saveUserData();
             switchTab('finance');
             showToast('تم تسجيل العملية المالية', 'success');
@@ -1205,21 +1206,24 @@
 
     function editPlanItem(i) {
         const p = i === -1 ? { name: '', amount: '', type: 'متغير' } : fin().plan[i];
-        openBox(i === -1 ? 'إضافة بند' : 'تعديل البند', [
+        const fields = [
             { name: 'name', label: 'اسم البند', value: p.name },
             { name: 'amount', label: 'المبلغ', type: 'number', value: p.amount }
-        ], 'حفظ', (v) => {
+        ];
+        if (p.type !== 'ادخار') fields.push({ name: 'due', label: 'يوم الاستحقاق من الشهر (اختياري)', type: 'number', value: p.due || '', optional: true });
+        openBox(i === -1 ? 'إضافة بند' : 'تعديل البند', fields, 'حفظ', (v) => {
             const amount = Number(v.amount);
             if (!(amount >= 0)) return false;
+            const due = Number(v.due) >= 1 && Number(v.due) <= 31 ? Number(v.due) : undefined;
             const plan = fin().plan;
             if (i === -1) {
                 const at = plan.findIndex((x) => x.type === 'ادخار');
-                plan.splice(at >= 0 ? at : plan.length, 0, { name: v.name.trim(), type: 'متغير', amount });
+                plan.splice(at >= 0 ? at : plan.length, 0, { name: v.name.trim(), type: 'متغير', amount, due });
                 toSaving(-amount);
             } else {
                 const old = plan[i].amount;
                 Object.assign(plan[i], { name: v.name.trim() || p.name, amount });
-                if (plan[i].type !== 'ادخار') toSaving(old - amount);
+                if (plan[i].type !== 'ادخار') { plan[i].due = due; toSaving(old - amount); }
             }
             saveUserData();
             switchTab('finance');
@@ -1239,24 +1243,76 @@
         if (free > 0) { toSaving(free); saveUserData(); switchTab('finance'); }
     }
 
-    // حفظ الخطة وجدولتها كمهمة مالية شهرية
+    function nextFreeYm() {
+        let [y, m] = curYm().split('-').map(Number);
+        const used = new Set(scheduled().map((p) => p.ym));
+        while (used.has(`${y}-${String(m).padStart(2, '0')}`)) { m++; if (m > 12) { m = 1; y++; } }
+        return `${y}-${String(m).padStart(2, '0')}`;
+    }
+
+    // حفظ الخطة وجدولتها باسم شهر، مع مهام المراجعة والاستحقاق
     function scheduleFinPlan() {
         const f = fin();
         if (f.salary - f.plan.reduce((a, p) => a + p.amount, 0) < 0) return showToast('الخطة تتجاوز راتبك، عدّلها أولاً', 'error');
-        openBox('جدولة الخطة لشهر', [{ name: 'ym', type: 'month', value: curYm() }], 'حفظ وجدولة', (v) => {
+        openBox('حفظ الخطة باسم شهر', [{ name: 'ym', label: 'الشهر', type: 'month', value: nextFreeYm() }], 'حفظ', (v) => {
             if (v.ym < curYm()) { showToast('اختر الشهر الحالي أو القادم', 'error'); return false; }
-            if (scheduled().some((p) => p.ym === v.ym)) { showToast('توجد خطة مجدولة لهذا الشهر', 'error'); return false; }
+            if (scheduled().some((p) => p.ym === v.ym)) { showToast('توجد خطة محفوظة لهذا الشهر', 'error'); return false; }
             const id = Date.now();
             f.plans.push({ id, ym: v.ym, salary: f.salary, status: 'مجدولة', items: JSON.parse(JSON.stringify(f.plan)) });
             const [y, m] = v.ym.split('-').map(Number);
             const last = new Date(y, m, 0).getDate();
+            const pad = (n) => String(n).padStart(2, '0');
             appData.tasks.unshift({ id: id + 1, title: `مراجعة الخطة المالية لشهر ${v.ym}`, priority: 'عالية', done: false, finPlan: id,
-                ...taskDue(`${v.ym}-${String(last).padStart(2, '0')}`, '09:00') });
+                ...taskDue(`${v.ym}-${pad(last)}`, '09:00') });
+            f.plan.filter((it) => it.due && it.type !== 'ادخار').forEach((it, k) => {
+                appData.tasks.unshift({ id: id + 2 + k, title: `سداد ${it.name}: ${money(it.amount)}`, priority: 'عالية', done: false,
+                    finPlan: id, finItem: it.name, finAmount: it.amount, finYm: v.ym, ...taskDue(`${v.ym}-${pad(Math.min(it.due, last))}`, '09:00') });
+            });
+            f.draftOpen = false;
             saveUserData();
             switchTab('finance');
-            showToast('تمت جدولة الخطة، وأُضيفت مهمة مراجعة في آخر الشهر', 'success');
+            showToast(`حُفظت خطة ${v.ym}، وأُضيفت مهامها`, 'success');
         });
     }
+
+    // فتح خطة جديدة منسوخة من آخر خطة
+    function openNewPlan() {
+        const f = fin();
+        const last = [...f.plans].sort((x, y) => y.ym.localeCompare(x.ym))[0];
+        if (last) f.plan = JSON.parse(JSON.stringify(last.items));
+        f.draftOpen = true;
+        saveUserData();
+        switchTab('finance');
+    }
+
+    const itemSpent = (ym, name) => appData.transactions.filter((t) => t.ym === ym && t.type === 'expense' && t.cat === name).reduce((a, t) => a + t.amount, 0);
+
+    function finAlert(type, cat) {
+        const it = type === 'expense' && cat ? currentPlan()?.items.find((x) => x.name === cat) : null;
+        if (!it || !it.amount) return;
+        const r = itemSpent(curYm(), cat) / it.amount;
+        if (r > 1) showToast(`تجاوزت سقف «${cat}»`, 'error');
+        else if (r >= 0.8) showToast(`اقتربت من سقف «${cat}» (${Math.round(r * 100)}%)`, 'info');
+    }
+
+    // مهمة السداد: عند إنجازها يُسجَّل المصروف تلقائيًا
+    const __toggleTask = toggleTask;
+    window.toggleTask = function (id) {
+        __toggleTask(id);
+        const t = appData.tasks.find((x) => x.id === id);
+        if (!t || !t.finItem) return;
+        if (t.done && !t.finTx) {
+            const tx = { id: Date.now(), type: 'expense', amount: t.finAmount, note: `سداد ${t.finItem}`, date: new Date().toLocaleDateString('ar-EG'), ym: t.finYm, cat: t.finItem };
+            appData.transactions.unshift(tx);
+            t.finTx = tx.id;
+            showToast(`سُجّل مصروف ${t.finItem}`, 'success');
+            finAlert('expense', t.finItem);
+        } else if (!t.done && t.finTx) {
+            appData.transactions = appData.transactions.filter((x) => x.id !== t.finTx);
+            delete t.finTx;
+        }
+        saveUserData();
+    };
 
     function unscheduleFinPlan(id) {
         openBox('إلغاء الجدولة والعودة إلى التعديل؟', [], 'نعم', () => {
@@ -1264,6 +1320,7 @@
             const p = f.plans.find((x) => x.id === id);
             if (!p) return;
             f.plan = JSON.parse(JSON.stringify(p.items));
+            f.draftOpen = true;
             f.plans = f.plans.filter((x) => x.id !== id);
             appData.tasks = appData.tasks.filter((t) => t.finPlan !== id);
             saveUserData();
@@ -1358,31 +1415,52 @@
                 <span>${money(p.amount)} <span class="text-[11px] text-slate-500">(${Math.round(p.amount / salary * 100)}%)</span></span>`;
         const liCls = 'flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-sm';
 
-        let planHtml;
-        if (live.length) {
-            planHtml = live.map((p) => `
+        const planCard = (p) => {
+            const isCur = p.ym === ym;
+            const spentItems = p.items.filter((it) => it.type !== 'ادخار').reduce((a, it) => a + (isCur ? itemSpent(p.ym, it.name) : 0), 0);
+            const others = isCur ? actualSpent(ym) - spentItems : 0;
+            const rowsP = p.items.map((it) => {
+                const spent = isCur && it.type !== 'ادخار' ? itemSpent(p.ym, it.name) : null;
+                const r = spent !== null && it.amount ? spent / it.amount : 0;
+                const bar = spent !== null ? `<div class="w-full"><div class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800"><div class="h-1.5 rounded-full ${r > 1 ? 'bg-rose-600' : r >= 0.8 ? 'bg-amber-500' : 'bg-brand-600'}" style="width:${Math.min(100, Math.round(r * 100))}%"></div></div><span class="text-[11px] text-slate-500">صُرف ${money(spent)} من ${money(it.amount)}</span></div>` : '';
+                return `<li class="${liCls} flex-wrap">${rowBase(it)}${it.due ? `<span class="text-[11px] text-slate-500">يوم ${it.due}</span>` : ''}${bar}</li>`;
+            }).join('');
+            return `
                 <div class="space-y-2 p-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/5">
                     <div class="flex items-center justify-between gap-2">
-                        <strong class="text-sm">خطة شهر ${escapeHtml(p.ym)} <span class="text-[11px] px-2 py-0.5 rounded-lg bg-emerald-600 text-white">مجدولة</span></strong>
-                        <button type="button" onclick="unscheduleFinPlan(${p.id})" class="text-xs font-bold text-slate-500">إلغاء الجدولة</button>
+                        <strong class="text-sm">خطة شهر ${escapeHtml(p.ym)} <span class="text-[11px] px-2 py-0.5 rounded-lg bg-emerald-600 text-white">${isCur ? 'الحالية' : 'قادمة'}</span></strong>
+                        <button type="button" onclick="unscheduleFinPlan(${p.id})" class="text-xs font-bold text-slate-500">إلغاء وتعديل</button>
                     </div>
-                    <ul class="space-y-1.5">${p.items.map((it) => `<li class="${liCls}">${rowBase(it)}</li>`).join('')}</ul>
-                    <p class="text-[11px] text-slate-500">تُؤرشف تلقائيًا عند انتهاء الشهر، ولها مهمة مراجعة في آخره.</p>
-                </div>`).join('');
-        } else {
+                    <ul class="space-y-1.5">${rowsP}</ul>
+                    ${others > 0 ? `<p class="text-xs text-slate-500">مصروفات أخرى غير مرتبطة ببند: ${money(others)}</p>` : ''}
+                    <p class="text-[11px] text-slate-500">تُؤرشف تلقائيًا عند انتهاء الشهر.</p>
+                </div>`;
+        };
+
+        const dPlanned = f.plan.filter((x) => x.type !== 'ادخار').reduce((a, x) => a + x.amount, 0);
+        const dSave = sumBy('ادخار', f.plan);
+        const dFree = f.salary - dPlanned - dSave;
+        const draftOpen = f.draftOpen ?? f.plans.length === 0;
+        let planHtml = live.map(planCard).join('');
+        if (draftOpen) {
             const rows = f.plan.map((p, i) => `<li class="${liCls}">${rowBase(p)}
                 <button type="button" onclick="editPlanItem(${i})" class="text-brand-600 text-xs font-bold px-1">تعديل</button>
                 <button type="button" onclick="deletePlanItem(${i})" class="text-rose-600 text-xs font-bold px-1">حذف</button></li>`).join('');
-            planHtml = `
-                <div class="flex items-center justify-between"><strong class="text-sm">خطة الشهر <span class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-500/15">مسودة</span></strong>
-                    <span class="flex gap-3 text-xs font-bold"><button type="button" onclick="editPlanItem(-1)" class="text-brand-600">+ بند</button><button type="button" onclick="resetPlan()" class="text-slate-500">إعادة الاقتراح</button></span></div>
-                <ul class="space-y-1.5">${rows}</ul>
-                <p class="text-xs font-bold ${unallocated < 0 ? 'text-rose-600' : 'text-slate-500'}">${unallocated < 0 ? `⚠️ الخطة تتجاوز راتبك بـ ${money(-unallocated)}` : `غير موزّع: ${money(unallocated)}`} • مصروفات مخططة: ${money(planned)} • ادخار: ${money(planSave)}</p>
-                <p class="text-[11px] text-slate-500">عند حذف بند أو تقليل مبلغه يتحول الفرق إلى الادخار تلقائيًا.</p>
-                <div class="flex flex-wrap gap-2">
-                    ${unallocated > 0 ? `<button type="button" onclick="sweepToSaving()" class="text-xs font-bold px-3 py-2 rounded-xl border border-emerald-600 text-emerald-600">حوّل غير الموزّع (${money(unallocated)}) إلى الادخار</button>` : ''}
-                    <button type="button" onclick="scheduleFinPlan()" class="flex-1 bg-brand-600 text-white font-bold py-2.5 rounded-xl text-sm">حفظ الخطة وجدولتها</button>
+            planHtml += `
+                <div class="space-y-2 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
+                    <div class="flex items-center justify-between"><strong class="text-sm">خطة جديدة <span class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-500/15">مسودة</span></strong>
+                        <span class="flex gap-3 text-xs font-bold"><button type="button" onclick="editPlanItem(-1)" class="text-brand-600">+ بند</button><button type="button" onclick="resetPlan()" class="text-slate-500">إعادة الاقتراح</button></span></div>
+                    <ul class="space-y-1.5">${rows}</ul>
+                    <p class="text-xs font-bold ${dFree < 0 ? 'text-rose-600' : 'text-slate-500'}">${dFree < 0 ? `⚠️ الخطة تتجاوز راتبك بـ ${money(-dFree)}` : `غير موزّع: ${money(dFree)}`} • مصروفات: ${money(dPlanned)} • ادخار: ${money(dSave)}</p>
+                    <p class="text-[11px] text-slate-500">عند حذف بند أو تقليل مبلغه يتحول الفرق إلى الادخار تلقائيًا.</p>
+                    ${dFree === 0 ? '<p class="text-xs font-bold text-emerald-600">✅ الخطة مكتملة، احفظها لتُنقل إلى شهرها.</p>' : ''}
+                    <div class="flex flex-wrap gap-2">
+                        ${dFree > 0 ? `<button type="button" onclick="sweepToSaving()" class="text-xs font-bold px-3 py-2 rounded-xl border border-emerald-600 text-emerald-600">حوّل غير الموزّع (${money(dFree)}) إلى الادخار</button>` : ''}
+                        <button type="button" onclick="scheduleFinPlan()" class="flex-1 bg-brand-600 text-white font-bold py-2.5 rounded-xl text-sm">حفظ الخطة باسم شهر</button>
+                    </div>
                 </div>`;
+        } else {
+            planHtml += `<button type="button" onclick="openNewPlan()" class="w-full border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl py-3 text-sm font-bold text-brand-600">+ فتح خطة لشهر جديد</button>`;
         }
 
         let goalHtml = `<button type="button" onclick="editGoal()" class="w-full border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl py-3 text-sm font-bold text-brand-600">+ حدد هدف ادخار</button>`;
@@ -1419,7 +1497,7 @@
 
         const txs = appData.transactions.map((tx) => `
             <li class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
-                <div><span class="text-sm font-bold">${escapeHtml(tx.note)}</span><span class="text-xs text-slate-500 block">${escapeHtml(tx.date)}</span></div>
+                <div><span class="text-sm font-bold">${escapeHtml(tx.note)}</span>${tx.cat ? ` <span class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-500/15">${escapeHtml(tx.cat)}</span>` : ''}<span class="text-xs text-slate-500 block">${escapeHtml(tx.date)}</span></div>
                 <div class="flex items-center gap-3">
                     <strong class="text-sm ${tx.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${tx.type === 'income' ? '+' : '-'}${tx.amount.toLocaleString()}</strong>
                     <button type="button" onclick="deleteTransaction(${tx.id})" class="text-slate-400 hover:text-rose-600 text-xs">حذف</button>
@@ -1444,9 +1522,10 @@
                 <div class="space-y-2"><strong class="text-sm">هدف الادخار</strong>${goalHtml}</div>
 
                 <div class="space-y-3">
-                    <strong class="text-sm">سجل العمليات</strong>
-                    <form onsubmit="addTransaction(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <strong class="text-sm">تسجيل المصروفات والدخل</strong>
+                    <form onsubmit="addTransaction(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-2">
                         <select id="tx-type" class="${finInput}"><option value="income">دخل</option><option value="expense" selected>مصروف</option></select>
+                        <select id="tx-cat" class="${finInput}"><option value="">بند المصروف: أخرى</option>${items.filter((x) => x.type !== 'ادخار').map((x) => `<option value="${escapeHtml(x.name)}">${escapeHtml(x.name)}</option>`).join('')}</select>
                         <input id="tx-amount" type="number" min="1" step="any" required autocomplete="off" placeholder="المبلغ" class="${finInput}">
                         <input id="tx-note" type="text" autocomplete="off" placeholder="الوصف..." class="${finInput}">
                         <button type="submit" class="bg-brand-600 text-white font-bold px-4 py-2.5 rounded-xl text-sm">إضافة</button>

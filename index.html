@@ -185,6 +185,7 @@
         let activeTab = 'dashboard';
         let alarmTimer = null;
         let eventTypeFilter = 'الكل';
+        let taskFilter = 'الكل';
 
         let appData = {
             tasks: [],
@@ -379,7 +380,7 @@
             alarmTimer = setInterval(() => {
                 if (!currentUser) return;
                 const now = Date.now();
-                appData.events.forEach((ev) => {
+                [...appData.events, ...appData.tasks.filter((t) => t.date && !t.done)].forEach((ev) => {
                     const at = new Date(`${ev.date}T${ev.time}`).getTime();
                     if (ev.notified || !(now - at < 12 * 60 * 60 * 1000)) return;
                     // التنبيهات: قبل 15 دقيقة، قبل 5 دقائق، وفي الوقت
@@ -590,8 +591,12 @@
                 id: Date.now(),
                 title,
                 priority: priorityEl?.value || 'متوسطة',
-                done: false
+                done: false,
+                ...taskDue(document.getElementById('task-date')?.value, document.getElementById('task-time')?.value)
             });
+            if (document.getElementById('task-date')?.value && 'Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission().catch(() => {});
+            }
             saveUserData();
             switchTab('tasks');
             showToast('تمت إضافة المهمة', 'success');
@@ -771,28 +776,50 @@
             }
 
             if (tabName === 'tasks') {
-                const items = appData.tasks.map((t) => `
+                const counts = { 'الكل': appData.tasks.length, 'معلّقة': appData.tasks.filter((t) => !t.done).length, 'منجزة': doneTasks };
+                const shown = appData.tasks.filter((t) => taskFilter === 'الكل' || (taskFilter === 'منجزة') === !!t.done);
+                const items = shown.map((t) => {
+                    const overdue = !t.done && t.date && new Date(`${t.date}T${t.time || '23:59'}`) < new Date();
+                    return `
                     <li class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
                         <button type="button" onclick="toggleTask(${t.id})" class="flex items-center gap-3 text-right flex-1">
                             <i class="fa-solid ${t.done ? 'fa-circle-check text-emerald-600' : 'fa-circle text-slate-400'}"></i>
-                            <span class="text-sm font-bold ${t.done ? 'line-through text-slate-400' : ''}">${escapeHtml(t.title)}</span>
+                            <span class="space-y-1">
+                                <span class="text-sm font-bold block ${t.done ? 'line-through text-slate-400' : ''}">${escapeHtml(t.title)}</span>
+                                ${t.date ? `<span class="text-[11px] block ${overdue ? 'text-rose-600 font-bold' : 'text-slate-500'}"><i class="fa-regular fa-bell ml-1"></i>${escapeHtml(t.date)} • ${escapeHtml(t.timeLabel || '')}${overdue ? ' • متأخرة' : ''}</span>` : ''}
+                            </span>
                             <span class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">${escapeHtml(t.priority)}</span>
+                            <span class="text-[11px] px-2 py-0.5 rounded-lg font-bold ${t.done ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}">${t.done ? 'منجزة' : 'معلّقة'}</span>
                         </button>
                         <button type="button" onclick="editTask(${t.id})" class="text-brand-600 text-xs font-bold px-2 py-1">تعديل</button>
                         <button type="button" onclick="deleteTask(${t.id})" class="text-rose-600 text-xs font-bold px-2 py-1">حذف</button>
-                    </li>`).join('') || '<p class="text-sm text-slate-500">لا توجد مهام بعد.</p>';
+                    </li>`;
+                }).join('') || '<p class="text-sm text-slate-500">لا توجد مهام مطابقة.</p>';
+                const inputCls = 'px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm';
 
                 body.innerHTML = `
                     <div class="space-y-4">
-                        <h3 class="font-extrabold text-lg">إدارة المهام</h3>
-                        <form onsubmit="addTask(event)" class="flex flex-col sm:flex-row gap-2">
-                            <input id="task-title" autocomplete="off" type="text" required placeholder="اكتب مهمة جديدة..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
-                            <select id="task-priority" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-extrabold text-lg">إدارة المهام</h3>
+                            <div class="flex items-center gap-1.5 text-xs flex-wrap">
+                                ${['الكل', 'معلّقة', 'منجزة'].map((f) => `
+                                    <button type="button" onclick="setTaskFilter('${f}')" class="px-3 py-1 rounded-xl border font-bold ${taskFilter === f ? 'bg-brand-600 text-white border-brand-600' : 'border-slate-200 dark:border-slate-700'}">${f} (${counts[f]})</button>`).join('')}
+                            </div>
+                        </div>
+                        <form onsubmit="addTask(event)" class="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-slate-50 dark:bg-slate-950/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+                            <input id="task-title" autocomplete="off" type="text" required placeholder="اكتب مهمة جديدة..." class="col-span-2 sm:col-span-4 ${inputCls}">
+                            <select id="task-priority" class="col-span-2 ${inputCls}">
                                 <option value="عالية">عالية</option>
                                 <option value="متوسطة" selected>متوسطة</option>
                                 <option value="منخفضة">منخفضة</option>
                             </select>
-                            <button type="submit" class="bg-brand-600 hover:bg-brand-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm">إضافة</button>
+                            <label class="col-span-2 sm:col-span-3 text-xs font-bold text-slate-600 dark:text-slate-400">تاريخ التنبيه (اختياري)
+                                <input id="task-date" type="date" class="w-full mt-1 ${inputCls}">
+                            </label>
+                            <label class="col-span-2 sm:col-span-3 text-xs font-bold text-slate-600 dark:text-slate-400">الوقت (الافتراضي 9:00 صباحًا)
+                                <input id="task-time" type="time" class="w-full mt-1 ${inputCls}">
+                            </label>
+                            <button type="submit" class="col-span-2 sm:col-span-6 bg-brand-600 hover:bg-brand-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm">إضافة</button>
                         </form>
                         <ul class="space-y-2">${items}</ul>
                     </div>`;
@@ -985,7 +1012,7 @@
         box.className = 'fixed inset-0 z-[60] bg-slate-950/70 flex items-center justify-center p-4';
         box.innerHTML = `<form class="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-sm p-6 space-y-3">
             <h3 class="font-extrabold">${escapeHtml(title)}</h3>
-            ${fields.map((f) => `<input autocomplete="off" name="${f.name}" type="${f.type || 'text'}" value="${escapeHtml(f.value || '')}" placeholder="${f.hint || ''}" ${f.min ? `minlength="${f.min}"` : ''} required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 dark:bg-slate-950 text-sm">`).join('')}
+            ${fields.map((f) => `<input autocomplete="off" name="${f.name}" type="${f.type || 'text'}" value="${escapeHtml(f.value || '')}" placeholder="${f.hint || ''}" ${f.min ? `minlength="${f.min}"` : ''} ${f.optional ? '' : 'required'} class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 dark:bg-slate-950 text-sm">`).join('')}
             <button class="w-full bg-brand-600 text-white font-bold py-3 rounded-xl">${okText}</button>
             <button type="button" data-close class="w-full text-xs font-bold text-slate-500">إلغاء</button>
         </form>`;
@@ -1013,13 +1040,33 @@
         });
     }
 
+    function taskDue(date, time) {
+        if (!date) return { date: '', time: '', timeLabel: '', sent: [] };
+        const t = time || '09:00';
+        const [h, m] = t.split(':').map(Number);
+        return { date, time: t, timeLabel: formatArabicTime(h % 12 || 12, String(m).padStart(2, '0'), h >= 12 ? 'PM' : 'AM'), sent: [] };
+    }
+
+    function setTaskFilter(f) {
+        taskFilter = f;
+        switchTab('tasks');
+    }
+
     function editTask(id) {
         const t = appData.tasks.find((x) => x.id === id);
         if (!t) return;
-        openBox('تعديل المهمة', [{ name: 'title', value: t.title }], 'حفظ', (v) => {
+        openBox('تعديل المهمة', [
+            { name: 'title', value: t.title },
+            { name: 'date', type: 'date', value: t.date || '', optional: true },
+            { name: 'time', type: 'time', value: t.time || '', optional: true }
+        ], 'حفظ', (v) => {
             const item = appData.tasks.find((x) => x.id === id);
             if (!item) return;
             item.title = v.title.trim() || item.title;
+            if ((item.date || '') !== v.date || (item.time || '') !== (v.time || (v.date ? '09:00' : ''))) {
+                Object.assign(item, taskDue(v.date, v.time));
+                delete item.notified;
+            }
             saveUserData();
             switchTab('tasks');
         });

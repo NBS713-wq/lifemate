@@ -992,12 +992,15 @@
 </script>
 <script>
     // نافذة صغيرة مشتركة للتعديل وكلمة المرور والتنبيه
+    const BOX_LABELS = { title: 'العنوان', name: 'الاسم', amount: 'المبلغ', date: 'التاريخ', time: 'الوقت', salary: 'الراتب الشهري',
+        currency: 'العملة', ym: 'الشهر', password: 'كلمة المرور الجديدة', fullName: 'الاسم' };
+
     function openBox(title, fields, okText, onOk) {
         const box = document.createElement('div');
         box.className = 'fixed inset-0 z-[60] bg-slate-950/70 flex items-center justify-center p-4';
         box.innerHTML = `<form class="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-sm p-6 space-y-3">
             <h3 class="font-extrabold">${escapeHtml(title)}</h3>
-            ${fields.map((f) => `<input autocomplete="off" name="${f.name}" type="${f.type || 'text'}" value="${escapeHtml(f.value || '')}" placeholder="${f.hint || ''}" ${f.min ? `minlength="${f.min}"` : ''} ${f.optional ? '' : 'required'} class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 dark:bg-slate-950 text-sm">`).join('')}
+            ${fields.map((f) => `<label class="block text-xs font-bold text-slate-600 dark:text-slate-300">${f.label || BOX_LABELS[f.name] || ''}<input autocomplete="off" name="${f.name}" type="${f.type || 'text'}" value="${escapeHtml(f.value || '')}" placeholder="${f.hint || ''}" ${f.min ? `minlength="${f.min}"` : ''} ${f.optional ? '' : 'required'} class="w-full mt-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 dark:bg-slate-950 text-sm"></label>`).join('')}
             <button class="w-full bg-brand-600 text-white font-bold py-3 rounded-xl">${okText}</button>
             <button type="button" data-close class="w-full text-xs font-bold text-slate-500">إلغاء</button>
         </form>`;
@@ -1203,8 +1206,8 @@
     function editPlanItem(i) {
         const p = i === -1 ? { name: '', amount: '', type: 'متغير' } : fin().plan[i];
         openBox(i === -1 ? 'إضافة بند' : 'تعديل البند', [
-            { name: 'name', value: p.name },
-            { name: 'amount', type: 'number', value: p.amount }
+            { name: 'name', label: 'اسم البند', value: p.name },
+            { name: 'amount', label: 'المبلغ', type: 'number', value: p.amount }
         ], 'حفظ', (v) => {
             const amount = Number(v.amount);
             if (!(amount >= 0)) return false;
@@ -1271,10 +1274,10 @@
     function editGoal() {
         const g = fin().goal || { name: '', amount: '', date: `${new Date().getFullYear()}-12-31`, saved: 0 };
         openBox('هدف الادخار', [
-            { name: 'name', value: g.name },
-            { name: 'amount', type: 'number', value: g.amount },
-            { name: 'date', type: 'date', value: g.date },
-            { name: 'saved', type: 'number', value: g.saved || 0, optional: true }
+            { name: 'name', label: 'اسم الهدف', value: g.name },
+            { name: 'amount', label: 'المبلغ المطلوب جمعه', type: 'number', value: g.amount },
+            { name: 'date', label: 'تاريخ تحقيق الهدف', type: 'date', value: g.date },
+            { name: 'saved', label: 'المبلغ المدّخر حاليًا (اختياري)', type: 'number', value: g.saved || 0, optional: true }
         ], 'حفظ', (v) => {
             if (!(Number(v.amount) > 0)) return false;
             fin().goal = { name: v.name.trim(), amount: Number(v.amount), date: v.date, saved: Number(v.saved) || 0 };
@@ -1284,7 +1287,7 @@
     }
 
     function addSaved() {
-        openBox('إضافة إلى المدّخر', [{ name: 'amount', type: 'number' }], 'إضافة', (v) => {
+        openBox('إضافة إلى المدّخر', [{ name: 'amount', label: 'المبلغ المضاف إلى المدّخر', type: 'number' }], 'إضافة', (v) => {
             if (!(Number(v.amount) > 0)) return false;
             fin().goal.saved = (fin().goal.saved || 0) + Number(v.amount);
             saveUserData();

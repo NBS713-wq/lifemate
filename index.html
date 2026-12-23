@@ -186,6 +186,7 @@
         let alarmTimer = null;
         let eventTypeFilter = 'الكل';
         let taskFilter = 'الكل';
+        let eventStatusFilter = 'الكل';
 
         let appData = {
             tasks: [],
@@ -380,7 +381,7 @@
             alarmTimer = setInterval(() => {
                 if (!currentUser) return;
                 const now = Date.now();
-                [...appData.events, ...appData.tasks.filter((t) => t.date && !t.done)].forEach((ev) => {
+                [...appData.events.filter((e) => !e.status || e.status === 'قائم'), ...appData.tasks.filter((t) => t.date && !t.done)].forEach((ev) => {
                     const at = new Date(`${ev.date}T${ev.time}`).getTime();
                     if (ev.notified || !(now - at < 12 * 60 * 60 * 1000)) return;
                     // التنبيهات: قبل 15 دقيقة، قبل 5 دقائق، وفي الوقت
@@ -827,9 +828,11 @@
             }
 
             if (tabName === 'events') {
-                const filteredEvents = eventTypeFilter === 'الكل'
-                    ? appData.events
-                    : appData.events.filter((ev) => (ev.type || 'شخصي') === eventTypeFilter);
+                const filteredEvents = appData.events.filter((ev) =>
+                    (eventTypeFilter === 'الكل' || (ev.type || 'شخصي') === eventTypeFilter) &&
+                    (eventStatusFilter === 'الكل' || (ev.status || 'قائم') === eventStatusFilter));
+                const statusChips = [['الكل', 'الكل'], ['القادمة', 'قائم'], ['تمت', 'تم'], ['الملغاة', 'ملغي']]
+                    .map(([label, val]) => `<button type="button" onclick="setEventStatusFilter('${val}')" class="px-3 py-1 rounded-xl border font-bold ${eventStatusFilter === val ? 'bg-slate-800 text-white border-slate-800 dark:bg-slate-200 dark:text-slate-900' : 'border-slate-200 dark:border-slate-700'}">${label}</button>`).join('');
 
                 const hoursOptions = Array.from({ length: 12 }, (_, i) => {
                     const val = String(i + 1).padStart(2, '0');
@@ -844,21 +847,32 @@
                     const evPriority = ev.priority || 'متوسط';
                     const displayTime = ev.timeLabel || ev.time || '--:--';
                     return `
-                        <li class="flex items-start justify-between gap-3 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <li class="flex items-start justify-between gap-3 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 ${ev.status === 'تم' || ev.status === 'ملغي' ? 'opacity-60' : ''}">
                             <div class="space-y-1.5">
                                 <div class="flex items-center gap-2 flex-wrap">
-                                    <span class="text-sm font-bold">${escapeHtml(ev.title)}</span>
+                                    <span class="text-sm font-bold ${ev.status === 'ملغي' ? 'line-through' : ''}">${escapeHtml(ev.title)}</span>
+                                    ${ev.status === 'تم' ? '<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white">تم</span>' : ''}
+                                    ${ev.status === 'ملغي' ? '<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-600 text-white">ملغي</span>' : ''}
+                                    ${ev.postponedFrom && (!ev.status || ev.status === 'قائم') ? '<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500 text-white">رُحِّل</span>' : ''}
                                     <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${getEventTypeBadge(evType)}">${escapeHtml(evType)}</span>
                                     <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${getEventPriorityBadge(evPriority)}">أهمية: ${escapeHtml(evPriority)}</span>
                                 </div>
                                 <div class="text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
                                     <span><i class="fa-regular fa-clock ml-1"></i>${escapeHtml(ev.date)} • الساعة ${escapeHtml(displayTime)}</span>
                                     ${ev.withWhom ? `<span><i class="fa-regular fa-user ml-1"></i>مع: ${escapeHtml(ev.withWhom)}</span>` : ''}
-                                    ${ev.notified ? `<span class="text-emerald-600 font-bold">• تم التنبيه</span>` : ''}
+                                    ${ev.postponedFrom ? `<span class="text-amber-600">كان في: ${escapeHtml(ev.postponedFrom)}</span>` : ''}
+                                    ${ev.notified && (!ev.status || ev.status === 'قائم') ? `<span class="text-emerald-600 font-bold">• تم التنبيه</span>` : ''}
                                 </div>
                             </div>
-                            <button type="button" onclick="editEvent(${ev.id})" class="text-brand-600 text-xs font-bold px-2 py-1">تعديل</button>
-                            <button type="button" onclick="deleteEventItem(${ev.id})" class="text-rose-600 text-xs font-bold px-2 py-1">حذف</button>
+                            <div class="flex flex-col items-stretch gap-1 text-xs font-bold text-center">
+                                ${!ev.status || ev.status === 'قائم' ? `
+                                    <button type="button" onclick="setEventStatus(${ev.id}, 'تم')" class="text-emerald-600 px-2 py-1">تم</button>
+                                    <button type="button" onclick="postponeEvent(${ev.id})" class="text-amber-600 px-2 py-1">ترحيل</button>
+                                    <button type="button" onclick="setEventStatus(${ev.id}, 'ملغي')" class="text-slate-500 px-2 py-1">إلغاء</button>
+                                ` : `<button type="button" onclick="setEventStatus(${ev.id}, 'قائم')" class="text-brand-600 px-2 py-1">إعادة</button>`}
+                                <button type="button" onclick="editEvent(${ev.id})" class="text-brand-600 px-2 py-1">تعديل</button>
+                                <button type="button" onclick="deleteEventItem(${ev.id})" class="text-rose-600 px-2 py-1">حذف</button>
+                            </div>
                         </li>`;
                 }).join('') || '<p class="text-sm text-slate-500">لا توجد مواعيد مطابقة.</p>';
 
@@ -872,6 +886,8 @@
                                 `).join('')}
                             </div>
                         </div>
+
+                        <div class="flex items-center gap-1.5 text-xs flex-wrap">${statusChips}</div>
 
                         <form onsubmit="addEventItem(event)" class="grid grid-cols-1 sm:grid-cols-6 gap-2.5 bg-slate-50 dark:bg-slate-950/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
                             <input id="event-title" autocomplete="off" type="text" required placeholder="عنوان الموعد..." class="sm:col-span-3 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
@@ -1098,6 +1114,42 @@
         showToast(message);
         setTimeout(() => speakAlert(message), 3400);
     }
+
+    function setEventStatusFilter(v) {
+        eventStatusFilter = v;
+        switchTab('events');
+    }
+
+    function setEventStatus(id, status) {
+        const ev = appData.events.find((x) => x.id === id);
+        if (!ev) return;
+        ev.status = status;
+        if (status === 'قائم') { ev.notified = false; ev.sent = []; }
+        saveUserData();
+        switchTab('events');
+        showToast(status === 'تم' ? 'تم تسجيل الموعد كمنجز' : status === 'ملغي' ? 'تم إلغاء الموعد' : 'أُعيد الموعد', 'success');
+    }
+
+    function postponeEvent(id) {
+        const ev = appData.events.find((x) => x.id === id);
+        if (!ev) return;
+        openBox('ترحيل الموعد إلى', [
+            { name: 'date', type: 'date', value: ev.date },
+            { name: 'time', type: 'time', value: ev.time }
+        ], 'ترحيل', (v) => {
+            const item = appData.events.find((x) => x.id === id);
+            if (!item) return;
+            if (v.date === item.date && v.time === item.time) return false;
+            const [h, m] = v.time.split(':').map(Number);
+            item.postponedFrom = `${item.date} ${item.timeLabel || item.time}`;
+            Object.assign(item, { date: v.date, time: v.time, status: 'قائم', notified: false, sent: [],
+                timeLabel: formatArabicTime(h % 12 || 12, String(m).padStart(2, '0'), h >= 12 ? 'PM' : 'AM') });
+            saveUserData();
+            switchTab('events');
+            showToast('تم ترحيل الموعد', 'success');
+        });
+    }
 </script>
 </body>
 </html>
+

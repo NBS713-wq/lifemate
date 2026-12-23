@@ -114,7 +114,7 @@
                 <button type="button" onclick="switchTab('ai')" data-tab="ai" class="tab-btn col-span-2 sm:col-span-1 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-right hover:border-brand-600 transition">
                     <i class="fa-solid fa-wand-magic-sparkles text-purple-600 text-lg mb-2 block"></i>
                     <span class="font-bold text-sm block">المساعد الذكي</span>
-                    <span class="text-[11px] text-slate-500">تحويل سريع</span>
+                    <span class="text-[11px] text-slate-500">اكتب وسأرتّب لك</span>
                 </button>
             </div>
 
@@ -933,13 +933,7 @@
                 return;
             }
 
-            body.innerHTML = `
-                <div class="space-y-4">
-                    <h3 class="font-extrabold text-lg">المساعد الذكي — تحويل سريع</h3>
-                    <p class="text-xs text-slate-500">اكتب ملاحظاتك أو مهامك مفصولة بفاصلة أو سطر جديد وسيتم تحويلها إلى مهام تلقائياً.</p>
-                    <textarea id="ai-input" rows="4" placeholder="مثال: مراجعة التقرير، شراء مستلزمات، التواصل مع الفريق" class="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"></textarea>
-                    <button type="button" onclick="convertAiNote()" class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm">تحويل إلى مهام</button>
-                </div>`;
+            renderAssistant(body);
         }
 
         Object.assign(window, {
@@ -1534,6 +1528,240 @@
                 </div>
                 ${archiveHtml}
                 <p class="text-[11px] text-slate-400">النصائح هنا إرشاد عام مبني على قواعد بسيطة، وليست استشارة مالية متخصصة.</p>
+            </div>`;
+    }
+
+    // ===== المساعد المحلي (قواعد، دون إنترنت) =====
+    const aiLog = [];
+    const aiPending = {};
+    const DOW = { 'الاحد': 0, 'الاثنين': 1, 'الثلاثاء': 2, 'الاربعاء': 3, 'الخميس': 4, 'الجمعه': 5, 'السبت': 6 };
+    const MARKS = 'صباحا|صباح|مساء|عصرا|عصر|ظهرا|ظهر|ليلا|ليل|فجرا|فجر';
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const dayStr = (add) => { const d = new Date(); d.setDate(d.getDate() + add); return localDate(d); };
+    const timeLab = (t) => { const [h, m] = t.split(':').map(Number); return formatArabicTime(h % 12 || 12, pad2(m), h >= 12 ? 'PM' : 'AM'); };
+    const dateLab = (d) => new Date(`${d}T12:00`).toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long' });
+    const normAr = (x) => x.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
+
+    function to24(h, min, mark) {
+        if (h > 23 || min > 59) return '';
+        if (mark) {
+            if (/مساء|عصر/.test(mark)) { if (h < 12) h += 12; }
+            else if (/ليل/.test(mark)) { if (h === 12) h = 0; else if (h >= 6 && h < 12) h += 12; }
+            else if (/ظهر/.test(mark)) { if (h < 6) h += 12; }
+            else if (h === 12) h = 0;
+        } else if (h >= 1 && h <= 6) h += 12;
+        return `${pad2(h)}:${pad2(min)}`;
+    }
+
+    function matchCategory(n) {
+        const items = (currentPlan()?.items || fin().plan).filter((x) => x.type !== 'ادخار');
+        return items.find((it) => normAr(it.name).split(/\s+/).map((w) => w.replace(/^و/, '')).some((w) => w.length >= 3 && n.includes(w.replace(/^ال/, ''))))?.name || '';
+    }
+
+    function parseLine(raw) {
+        let t = raw.trim().replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 1632).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 1776).replace(/[\u064B-\u065F\u0640]/g, '');
+        if (!t) return null;
+        let n = normAr(t);
+        const n0 = n;
+        const cut = (m) => {
+            const i = m.index, l = m[0].length;
+            n = n.slice(0, i) + ' '.repeat(l) + n.slice(i + l);
+            t = t.slice(0, i) + ' '.repeat(l) + t.slice(i + l);
+            return m;
+        };
+        if (/^(كم|ما\s|ماذا|ايش|وش|متى|هل|اعرض|عرض|اظهر|لخص|ملخص|مهامي|المهام|مواعيدي|المواعيد|رصيدي|مصروفاتي|دخلي)/.test(n0.trim()) || /[؟?]/.test(n0)) return { query: n0 };
+
+        let date = '', time = '', m;
+        if ((m = /بعد\s+غد/.exec(n))) { cut(m); date = dayStr(2); }
+        else if ((m = /غدا|بكره/.exec(n))) { cut(m); date = dayStr(1); }
+        else if ((m = /بعد\s+(\d+)\s*(يوم|ايام|اسبوع|اسابيع|شهر|اشهر)/.exec(n))) { cut(m); date = dayStr(/يوم|ايام/.test(m[2]) ? +m[1] : /اسبوع|اسابيع/.test(m[2]) ? 7 * m[1] : 30 * m[1]); }
+        else if ((m = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(n))) { cut(m); date = `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`; }
+        else if ((m = /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(n))) { cut(m); const y = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : m[3]) : new Date().getFullYear(); date = `${y}-${pad2(m[2])}-${pad2(m[1])}`; }
+        else if ((m = new RegExp('(?:يوم\\s+)?(' + Object.keys(DOW).join('|') + ')').exec(n))) { cut(m); date = dayStr((DOW[m[1]] - new Date().getDay() + 7) % 7 || 7); }
+        else if ((m = /اليوم/.exec(n))) { cut(m); date = dayStr(0); }
+
+        if ((m = new RegExp('الساعه\\s*(\\d{1,2})(?::(\\d{2}))?\\s*(' + MARKS + ')?').exec(n))) { cut(m); time = to24(+m[1], +(m[2] || 0), m[3]); }
+        else if ((m = new RegExp('(\\d{1,2}):(\\d{2})\\s*(' + MARKS + ')?').exec(n))) { cut(m); time = to24(+m[1], +m[2], m[3]); }
+        else if ((m = new RegExp('(\\d{1,2})\\s*(' + MARKS + ')').exec(n))) { cut(m); time = to24(+m[1], 0, m[2]); }
+
+        let amount = 0;
+        if ((m = /(\d[\d,]*(?:\.\d+)?)\s*(الف|الاف)?\s*(?:ريال|دولار|درهم|يورو)?/.exec(n))) {
+            cut(m);
+            amount = parseFloat(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1);
+        }
+
+        const isExpense = /صرفت|دفعت|اشتريت|سددت|مصروف|انفقت|خسرت|دفع|صرف/.test(n0);
+        const isIncome = /استلمت|قبضت|دخل|راتب|ربحت|وصلني|حصلت/.test(n0);
+        let kind;
+        if (amount && isExpense) kind = 'expense';
+        else if (amount && isIncome) kind = 'income';
+        else if (/موعد|اجتماع|مقابله|زياره|حجز|عياده|مناسبه|محاضره|موتمر/.test(n0)) kind = 'event';
+        else kind = 'task';
+
+        let rn = n, rt = t;
+        const strip = (re) => {
+            const mm = re.exec(rn);
+            if (mm) { rn = rn.slice(mm[0].length); rt = rt.slice(mm[0].length); return true; }
+            return false;
+        };
+        const lead = /^\s*(?:اضف|اضافه|سجل|ذكرني|ذكريني|لي|لدي|عندي|اريد|ابغي|ابي|من فضلك|لو سمحت|صرفت|دفعت|اشتريت|سددت|انفقت|استلمت|قبضت|مصروف|دخل|ان|في|على|علي|عن|من|ل|ب(?=موعد|مهمه)|مهمه|مهمه جديده)\s+/;
+        while (strip(lead) || strip(/^\s*ب(?=موعد|مهمه)/));
+        const trail = /\s+(?:في|على|يوم|عند|الساعه|ب|ل)\s*$/;
+        let mt;
+        while ((mt = trail.exec(rn))) { rn = rn.slice(0, mt.index); rt = rt.slice(0, mt.index); }
+        let title = rt.replace(/\s+/g, ' ').trim();
+        const cat = kind === 'expense' ? matchCategory(n0) : '';
+
+        const item = { kind, date, time };
+        if (kind === 'expense' || kind === 'income') {
+            Object.assign(item, { amount, cat, note: title || cat || (kind === 'expense' ? 'مصروف' : 'دخل') });
+        } else {
+            if (!title) title = raw.trim();
+            item.title = title;
+            if (kind === 'event') {
+                if (!item.date) item.date = dayStr(0);
+                if (!item.time) item.time = '09:00';
+                item.type = /طبيب|عياده|مستشفي|علاج/.test(n0) ? 'طبيبي' : /عمل|اجتماع|مدير|زبون|عميل|شركه/.test(n0) ? 'عمل' : /اهل|عائل|امي|ابي|اخي|اختي|زوج/.test(n0) ? 'عائلي' : 'شخصي';
+                item.withWhom = (/(?:^|\s)مع\s+(\S+(?:\s+\S+)?)/.exec(title) || [])[1] || '';
+            }
+        }
+        return { item };
+    }
+
+    function itemSummary(it) {
+        const when = (d, tm) => [d ? dateLab(d) : '', tm ? 'الساعة ' + timeLab(tm) : ''].filter(Boolean).join(' • ');
+        if (it.kind === 'task') return `<b>مهمة:</b> ${escapeHtml(it.title)}${it.date || it.time ? `<br><span class="text-slate-500">تنبيه: ${when(it.date, it.time || '09:00')}</span>` : ''}`;
+        if (it.kind === 'event') return `<b>موعد (${it.type}):</b> ${escapeHtml(it.title)}<br><span class="text-slate-500">${when(it.date, it.time)}</span>`;
+        return `<b>${it.kind === 'expense' ? 'مصروف' : 'دخل'}:</b> ${money(it.amount)} — ${escapeHtml(it.note)}${it.cat ? ` <span class="text-slate-500">(بند: ${escapeHtml(it.cat)})</span>` : ''}`;
+    }
+
+    function saveAiItem(it) {
+        const needPerm = it.kind === 'event' || (it.kind === 'task' && it.date);
+        if (needPerm && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+        if (it.kind === 'task') {
+            appData.tasks.unshift({ id: Date.now() + Math.random(), title: it.title, priority: 'متوسطة', done: false, ...taskDue(it.date, it.date ? it.time : '') });
+        } else if (it.kind === 'event') {
+            const [h, m] = it.time.split(':').map(Number);
+            appData.events.unshift({ id: Date.now() + Math.random(), title: it.title, type: it.type, withWhom: it.withWhom, priority: 'متوسط', date: it.date, time: it.time,
+                timeLabel: formatArabicTime(h % 12 || 12, pad2(m), h >= 12 ? 'PM' : 'AM'), notified: false });
+        } else {
+            appData.transactions.unshift({ id: Date.now() + Math.random(), type: it.kind, amount: it.amount, note: it.note, date: new Date().toLocaleDateString('ar-EG'), ym: curYm(), cat: it.cat });
+            finAlert(it.kind, it.cat);
+        }
+    }
+
+    function answerQuery(n0) {
+        const ym = curYm();
+        const f = fin();
+        const spent = actualSpent(ym);
+        const cat = matchCategory(n0);
+        const itemsNow = currentPlan()?.items || f.plan;
+        if (/هدف|ادخار/.test(n0) && f.goal) {
+            const a = goalAdvice(f);
+            return `هدفك «${f.goal.name || 'الادخار'}»: المتبقي ${money(a.remaining)} خلال ${a.months} شهرًا، والمطلوب شهريًا ${money(a.need)}.`;
+        }
+        if (/صرفت|مصروف|انفقت|دفعت/.test(n0) && !/باقي|متبقي/.test(n0)) {
+            if (cat) return `صرفت على «${cat}» هذا الشهر ${money(itemSpent(ym, cat))}${itemsNow.find((x) => x.name === cat) ? ` من ${money(itemsNow.find((x) => x.name === cat).amount)}` : ''}.`;
+            const planned = itemsNow.filter((x) => x.type !== 'ادخار').reduce((a, x) => a + x.amount, 0);
+            return `مصروفاتك هذا الشهر ${money(spent)}${planned ? ` من ${money(planned)} مخططة (${Math.round(spent / planned * 100)}%)` : ''}.`;
+        }
+        if (/دخل|استلمت|قبضت/.test(n0)) return `الدخل المسجل هذا الشهر ${money(appData.transactions.filter((t) => t.ym === ym && t.type === 'income').reduce((a, t) => a + t.amount, 0))}.`;
+        if (/رصيد|باقي|متبقي|المتبقي/.test(n0)) {
+            if (cat) { const it = itemsNow.find((x) => x.name === cat); return it ? `المتبقي في «${cat}»: ${money(it.amount - itemSpent(ym, cat))} من ${money(it.amount)}.` : `لا يوجد بند «${cat}» في خطتك.`; }
+            const planned = itemsNow.filter((x) => x.type !== 'ادخار').reduce((a, x) => a + x.amount, 0);
+            return planned ? `المتبقي من مصروفات هذا الشهر المخططة: ${money(planned - spent)}.` : 'لا توجد خطة مالية لهذا الشهر بعد.';
+        }
+        if (/موعد|مواعيد/.test(n0)) {
+            const day = /غدا|بكره/.test(n0) ? dayStr(1) : /اليوم/.test(n0) ? dayStr(0) : '';
+            const list = appData.events.filter((e) => (!e.status || e.status === 'قائم') && (day ? e.date === day : e.date >= dayStr(0)))
+                .sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time)).slice(0, 5);
+            return list.length ? 'مواعيدك:\n' + list.map((e) => `• ${e.title} — ${dateLab(e.date)} ${e.timeLabel || e.time}`).join('\n') : 'لا توجد مواعيد قادمة' + (day ? ' في هذا اليوم.' : '.');
+        }
+        if (/مهام|مهمه|معلق/.test(n0)) {
+            const list = appData.tasks.filter((x) => !x.done).slice(0, 6);
+            return list.length ? 'مهامك المعلّقة:\n' + list.map((x) => `• ${x.title}${x.date ? ` (${x.date})` : ''}`).join('\n') : 'لا توجد مهام معلّقة 🎉';
+        }
+        return 'لم أفهم سؤالك. جرّب: «كم صرفت هذا الشهر؟» أو «ما مواعيدي غدًا؟» أو «كم باقي في الكهرباء؟».';
+    }
+
+    function aiSend(e) {
+        e.preventDefault();
+        const input = document.getElementById('ai-input');
+        const text = input.value.trim();
+        if (!text) return;
+        aiLog.push({ role: 'me', text });
+        const items = [];
+        const answers = [];
+        text.split(/\n|؛/).forEach((line) => {
+            const r = parseLine(line);
+            if (!r) return;
+            if (r.query) answers.push(answerQuery(r.query));
+            else items.push(r.item);
+        });
+        answers.forEach((a) => aiLog.push({ role: 'bot', text: a }));
+        if (items.length) {
+            const id = Date.now();
+            aiPending[id] = { items, state: 'open' };
+            aiLog.push({ role: 'pending', id });
+        }
+        switchTab('ai');
+    }
+
+    function aiRemove(id, i) { aiPending[id].items.splice(i, 1); if (!aiPending[id].items.length) aiPending[id].state = 'cancelled'; switchTab('ai'); }
+    function aiCancel(id) { aiPending[id].state = 'cancelled'; switchTab('ai'); }
+    function aiSaveAll(id) {
+        const p = aiPending[id];
+        p.items.forEach(saveAiItem);
+        p.state = 'saved';
+        saveUserData();
+        switchTab('ai');
+        showToast(`تم حفظ ${p.items.length} عنصر`, 'success');
+    }
+    function aiEdit(id, i) {
+        const it = aiPending[id].items[i];
+        const fields = it.kind === 'task'
+            ? [{ name: 'title', value: it.title }, { name: 'date', type: 'date', value: it.date, optional: true }, { name: 'time', type: 'time', value: it.time, optional: true }]
+            : it.kind === 'event'
+                ? [{ name: 'title', value: it.title }, { name: 'date', type: 'date', value: it.date }, { name: 'time', type: 'time', value: it.time }]
+                : [{ name: 'note', label: 'الوصف', value: it.note }, { name: 'amount', type: 'number', value: it.amount }, { name: 'cat', label: 'البند (اختياري)', value: it.cat, optional: true }];
+        openBox('تعديل قبل الحفظ', fields, 'حفظ التعديل', (v) => {
+            Object.assign(it, v);
+            if (it.amount !== undefined) it.amount = Number(it.amount);
+            switchTab('ai');
+        });
+    }
+
+    function renderAssistant(body) {
+        const bubble = 'max-w-[90%] p-3 rounded-2xl text-sm whitespace-pre-line';
+        const log = aiLog.map((m) => {
+            if (m.role === 'me') return `<div class="flex justify-start"><div class="${bubble} bg-brand-600 text-white">${escapeHtml(m.text)}</div></div>`;
+            if (m.role === 'bot') return `<div class="flex justify-end"><div class="${bubble} bg-slate-100 dark:bg-slate-800">${escapeHtml(m.text)}</div></div>`;
+            const p = aiPending[m.id];
+            if (p.state === 'saved') return `<div class="flex justify-end"><div class="${bubble} bg-emerald-500/10 border border-emerald-500/30">✅ تم حفظ ${p.items.length} عنصر.</div></div>`;
+            if (p.state === 'cancelled') return `<div class="flex justify-end"><div class="${bubble} bg-slate-100 dark:bg-slate-800 text-slate-500">أُلغي.</div></div>`;
+            return `<div class="flex justify-end"><div class="${bubble} w-full bg-slate-100 dark:bg-slate-800 space-y-2">
+                <p class="font-bold">فهمت التالي، هل أحفظه؟</p>
+                ${p.items.map((it, i) => `<div class="p-2 rounded-xl bg-white dark:bg-slate-900 flex items-start justify-between gap-2"><span>${itemSummary(it)}</span>
+                    <span class="flex gap-2 text-xs font-bold shrink-0"><button type="button" onclick="aiEdit(${m.id}, ${i})" class="text-brand-600">تعديل</button><button type="button" onclick="aiRemove(${m.id}, ${i})" class="text-rose-600">حذف</button></span></div>`).join('')}
+                <div class="flex gap-2"><button type="button" onclick="aiSaveAll(${m.id})" class="flex-1 bg-brand-600 text-white font-bold py-2 rounded-xl">حفظ</button>
+                <button type="button" onclick="aiCancel(${m.id})" class="px-4 text-slate-500 font-bold">إلغاء</button></div></div></div>`;
+        }).join('');
+        body.innerHTML = `
+            <div class="space-y-4">
+                <h3 class="font-extrabold text-lg">المساعد الذكي</h3>
+                <details class="text-xs text-slate-500"><summary class="cursor-pointer font-bold">ماذا أفهم؟</summary>
+                    <ul class="mt-2 space-y-1 list-disc pr-5">
+                        <li>مهمة: «أضف مهمة مراجعة التقرير غدًا الساعة 10 صباحًا»</li>
+                        <li>موعد: «موعد الطبيب يوم الخميس الساعة 5 مساءً»</li>
+                        <li>مصروف أو دخل: «صرفت 50 على الكهرباء»، «استلمت 1500 راتب»</li>
+                        <li>أسئلة: «كم صرفت هذا الشهر؟»، «ما مواعيدي غدًا؟»، «كم باقي في الإيجار؟»، «مهامي»</li>
+                        <li>عدة أوامر: كل أمر في سطر.</li>
+                    </ul><p class="mt-2">لا أحفظ شيئًا إلا بعد موافقتك. أفهم صيغًا محددة، فإن أخطأت فعدّل قبل الحفظ.</p></details>
+                <div class="space-y-2">${log || '<p class="text-sm text-slate-500">اكتب ما تريد تسجيله أو اسأل عن بياناتك.</p>'}</div>
+                <form onsubmit="aiSend(event)" class="flex items-end gap-2">
+                    <textarea id="ai-input" rows="2" autocomplete="off" class="flex-1 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"></textarea>
+                    <button class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-5 py-3 rounded-xl text-sm">إرسال</button>
+                </form>
             </div>`;
     }
 </script>
